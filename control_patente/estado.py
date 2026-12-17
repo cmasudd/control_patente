@@ -42,9 +42,18 @@ class EscritorEstado:
         self.ancho = ancho_miniatura
         self.t_ult = 0.0
         self.inicio = time.time()
+        self.revisar_video = self.video_hasta = 0.0
 
     def toca(self):
-        return time.time() - self.t_ult >= self.cada
+        ahora = time.time()
+        if ahora >= self.revisar_video:
+            self.revisar_video = ahora + 0.5
+            try:
+                self.video_hasta = (self.dir / "demanda-video").stat().st_mtime + 3
+            except OSError:
+                self.video_hasta = 0
+        intervalo = 1 / 12 if ahora < self.video_hasta else self.cada
+        return ahora - self.t_ult >= intervalo
 
     def _atomico(self, nombre, datos):
         tmp = self.dir / (nombre + ".tmp")

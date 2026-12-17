@@ -33,7 +33,7 @@ class PruebaPanel(unittest.TestCase):
             conexion.close()
 
     def test_acceso(self):
-        for ruta in ("/", "/estado", "/camara.jpg"):
+        for ruta in ("/", "/estado", "/camara.jpg", "/video.mjpg"):
             self.assertEqual(self.consultar(ruta, "otro@example.org")[0], 403)
         self.assertEqual(self.consultar("/estado.json")[0], 404)
 

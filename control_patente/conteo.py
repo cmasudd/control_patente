@@ -293,6 +293,8 @@ def main():
     ap.add_argument("--grabar", default="", help="guardar el video anotado en este archivo .mp4")
     ap.add_argument("--estado", default=CARPETA_ESTADO,
                     help="carpeta del resumen para chequeo remoto ('' = no escribir)")
+    ap.add_argument("--reanudar-marcador", action="store_true",
+                    help="restaurar los totales desde el último reinicio registrado")
     ap.add_argument("--estado-cada", type=float, default=5.0, help="segundos entre resúmenes")
     ap.add_argument("--modelo", default="/opt/yolov5/model/yolov5.nb",
                     help="YOLOv5 .nb en VIPLite o YOLOv5s del SDK y YOLOv8/11/26 COCO .onnx en CPU")
@@ -336,7 +338,14 @@ def main():
     hoy_e, hoy_s = reg.totales_hoy()
     marcador = {"ENTRA": 0, "SALE": 0, "desde": dt.datetime.now()}  # lo que se muestra; parte en 0
     sesion = {"ENTRA": 0, "SALE": 0}
-    reg.marcar_reinicio("inicio")
+    reinicio = reg.db.execute("SELECT ts FROM reinicios ORDER BY id DESC LIMIT 1").fetchone() if a.reanudar_marcador else None
+    if reinicio:
+        marcador["desde"] = dt.datetime.fromisoformat(reinicio[0])
+        for sentido, cantidad in reg.db.execute(
+                "SELECT direccion, COUNT(*) FROM conteos WHERE ts >= ? GROUP BY direccion", reinicio):
+            marcador[sentido] = cantidad
+    else:
+        reg.marcar_reinicio("inicio")
     estado = EscritorEstado(a.estado, a.estado_cada, a.ancho_miniatura) if a.estado else None
     ultimo = None  # último vehículo contado, para el resumen remoto
     log.info("Iniciado. Fuente=%s línea=%s->%s sentido=%+d db=%s (antes hoy: %d entran, %d salen)", a.fuente,

@@ -163,7 +163,7 @@ Para exportar otro rango de fechas o ver los totales por día:
 
 ### Chequeo remoto liviano (SSH/PuTTY, sin pantalla)
 
-Cada 5 s (`--estado-cada`) el conteo deja en `/dev/shm/control_patente/` (en RAM, no gasta la SD) un `estado.json` (~200 bytes) y una `miniatura.jpg` del cuadro anotado (160 px por defecto, 640 px con `scripts/iniciar_conteo.sh`). Desde una sesión SSH:
+Sin espectadores, cada 5 s (`--estado-cada`) el conteo deja en `/dev/shm/control_patente/` (en RAM, no gasta la SD) un `estado.json` (~200 bytes) y una `miniatura.jpg` del cuadro anotado (160 px por defecto, 640 px con `scripts/iniciar_conteo.sh`). Desde una sesión SSH:
 
 ```bash
 .venv/bin/python -m control_patente.estado                     # 16:27:00 E12 S9 +3 7.8fps | ENTRA auto 14:02:58 BBBB10
@@ -200,7 +200,8 @@ Detalle en [NOTICE.md](NOTICE.md) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES
 ### Panel privado de conteo
 
 El panel muestra el marcador desde su último reinicio, la temperatura máxima de los sensores
-de CPU, los FPS y la última captura. Consulta los datos cada 5 segundos. Tras tres intervalos
+de CPU, los FPS del detector y video MJPEG de hasta 12 FPS. Consulta los datos cada segundo.
+El navegador pausa el video al ocultar la pestaña. Tras tres intervalos
 sin cuadros, oculta la imagen y los FPS. La hora del último dato usa la zona del navegador.
 El contador debe estar en ejecución para recibir imágenes.
 
