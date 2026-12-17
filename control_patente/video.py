@@ -16,6 +16,7 @@ import datetime as dt
 import logging
 import pathlib
 import sqlite3
+import sys
 import threading
 import time
 
@@ -23,6 +24,7 @@ import cv2
 import numpy as np
 
 from .chile import corregir, formatear
+from .linea import EstadoCruce, LineaConteo
 
 log = logging.getLogger("control_patente")
 
@@ -33,7 +35,8 @@ class Camara:
 
     def __init__(self, fuente, ancho=1280, alto=720):
         self.es_archivo = isinstance(fuente, str) and pathlib.Path(fuente).is_file()
-        self.cap = cv2.VideoCapture(fuente, cv2.CAP_V4L2) if isinstance(fuente, int) else cv2.VideoCapture(fuente)
+        backend = cv2.CAP_V4L2 if isinstance(fuente, int) and sys.platform.startswith("linux") else cv2.CAP_ANY
+        self.cap = cv2.VideoCapture(fuente, backend)
         if not self.cap.isOpened():
             raise SystemExit(f"No se pudo abrir la fuente de video: {fuente}")
         if isinstance(fuente, int):
@@ -146,8 +149,7 @@ class Pista:
         self.votos = collections.Counter()
         self.formatos = {}
         self.n_lecturas = 0
-        self.lado_ini = None
-        self.cerrada = False  # ya generó evento de cruce
+        self.cruce = EstadoCruce()
         self.mejor_recorte, self.mejor_conf = None, 0.0
 
     @property
@@ -186,6 +188,8 @@ class Seguidor:
 
     def asociar(self, detecciones, t):
         """detecciones: lista de (caja, patente, formato, conf, recorte). Devuelve las pistas que expiraron."""
+        vencidas = [p for p in self.pistas if t - p.t_ult > self.ttl]
+        self.pistas = [p for p in self.pistas if t - p.t_ult <= self.ttl]
         libres = list(self.pistas)
         for caja, pat, fmt, conf, rec in detecciones:
             cx, cy = (caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2
@@ -204,8 +208,6 @@ class Seguidor:
                 p = Pista(caja, t)
                 p.actualizar(caja, t, pat, fmt, conf, rec)
                 self.pistas.append(p)
-        vencidas = [p for p in self.pistas if t - p.t_ult > self.ttl]
-        self.pistas = [p for p in self.pistas if p not in vencidas]
         return vencidas
 
 
@@ -253,33 +255,6 @@ class Registro:
             "AND direccion='ENTRA'")]
 
 
-# --------------------------------------------------------------------------- línea virtual
-class Linea:
-    """Línea horizontal ('h') o vertical ('v') en fracción de la imagen.
-    sentido_entrada: para 'h', 'abajo' o 'arriba'; para 'v', 'derecha' o 'izquierda'."""
-
-    def __init__(self, orientacion, pos, sentido_entrada):
-        self.o, self.pos, self.sentido = orientacion, pos, sentido_entrada
-
-    def lado(self, c, w, h):
-        v = c[1] / h if self.o == "h" else c[0] / w
-        return 1 if v > self.pos else 0
-
-    def direccion(self, de, a):
-        hacia_mas = de == 0 and a == 1  # hacia abajo o hacia la derecha
-        entra = hacia_mas == (self.sentido in ("abajo", "derecha"))
-        return "ENTRA" if entra else "SALE"
-
-    def dibujar(self, img):
-        h, w = img.shape[:2]
-        if self.o == "h":
-            y = int(self.pos * h)
-            cv2.line(img, (0, y), (w, y), (0, 200, 255), 2)
-        else:
-            x = int(self.pos * w)
-            cv2.line(img, (x, 0), (x, h), (0, 200, 255), 2)
-
-
 # --------------------------------------------------------------------------- principal
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -290,7 +265,8 @@ def main():
     ap.add_argument("--modo", choices=["linea", "alternar"], default="linea",
                     help="linea: dirección por cruce de línea; alternar: ENTRA/SALE alternado según la BD")
     ap.add_argument("--linea", default="h:0.5:abajo",
-                    help="orientación:posición:sentido_entrada, ej. h:0.5:abajo o v:0.4:derecha")
+                    help="h:0.5:abajo, v:0.4:derecha o x1,y1,x2,y2[:+|-] en fracciones")
+    ap.add_argument("--banda-px", type=int, default=6, help="tolerancia a cada lado de la línea en píxeles (6)")
     ap.add_argument("--conf-min", type=float, default=0.8, help="confianza mínima del OCR por lectura")
     ap.add_argument("--min-lecturas", type=int, default=2, help="lecturas válidas mínimas para registrar")
     ap.add_argument("--siempre", action="store_true", help="procesar todos los cuadros aunque no haya movimiento")
@@ -301,6 +277,12 @@ def main():
     ap.add_argument("--ocr", default="cct-xs-v1-global-model")
     ap.add_argument("--diagnostico", action="store_true", help="registra cada lectura cruda del OCR")
     a = ap.parse_args()
+    if a.banda_px < 0:
+        ap.error("--banda-px debe ser >= 0")
+    try:
+        linea = LineaConteo.desde_texto(a.linea)
+    except ValueError as exc:
+        ap.error(f"Línea inválida: {exc}")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("open_image_models").setLevel(logging.WARNING)
@@ -311,8 +293,6 @@ def main():
     fuente = int(a.fuente) if a.fuente.isdigit() else a.fuente
     cam = Camara(fuente, a.ancho, a.alto)
     alpr = ALPR(detector_model=a.detector, ocr_model=a.ocr)
-    o, pos, sentido = a.linea.split(":")
-    linea = Linea(o, float(pos), sentido)
     reg = Registro(a.db, a.capturas or None, a.enfriamiento)
     mov = DetectorMovimiento()
     seguidor = None
@@ -335,7 +315,7 @@ def main():
 
     def cerrar_pista(p, w, h):
         pat, _ = p.patente()
-        if not pat or p.n_lecturas < a.min_lecturas or p.cerrada:
+        if not pat or p.n_lecturas < a.min_lecturas or p.cruce.contado:
             return
         if a.modo == "alternar":
             u = reg.ultimo(pat)
@@ -351,11 +331,11 @@ def main():
         return boton["cerrar"] or tecla in (ord("q"), 27)
 
     try:
-        for cuadro in cam.cuadros(atender):
+        for n, cuadro in enumerate(cam.cuadros(atender), start=1):
             h, w = cuadro.shape[:2]
             if seguidor is None:
                 seguidor = Seguidor(w, h)
-            t = time.time()
+            t = n / cam.fps_fuente if cam.es_archivo else time.monotonic()
 
             detecciones = []
             activo = a.siempre or bool(seguidor.pistas) or mov.hay_movimiento(cuadro)
@@ -382,13 +362,13 @@ def main():
             # cruces de línea
             if a.modo == "linea":
                 for p in seguidor.pistas:
-                    lado = linea.lado(p.centro, w, h)
-                    if p.lado_ini is None:
-                        p.lado_ini = linea.lado(p.centros[0], w, h)
+                    if p.t_ult != t:
+                        continue
                     pat, _ = p.patente()
-                    if not p.cerrada and lado != p.lado_ini and pat and p.n_lecturas >= a.min_lecturas:
-                        reg.registrar(p, linea.direccion(p.lado_ini, lado))
-                        p.cerrada = True
+                    d = linea.actualizar(p.cruce, p.centro, w, h, banda=a.banda_px,
+                                         confirmado=bool(pat) and p.n_lecturas >= a.min_lecturas)
+                    if d:
+                        reg.registrar(p, d)
 
             n_fps += 1
             if time.time() - t_fps >= 2:
@@ -399,7 +379,7 @@ def main():
             if not a.headless:
                 vis = cuadro.copy()
                 if a.modo == "linea":
-                    linea.dibujar(vis)
+                    linea.dibujar(vis, banda=a.banda_px)
                 for p in seguidor.pistas:
                     x1, y1, x2, y2 = map(int, p.caja)
                     pat, cv = p.patente()

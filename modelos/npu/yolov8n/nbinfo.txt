@@ -1,0 +1,135 @@
+nbg file name pruebas/calibrados/yolov8n/yolov8n.nb
+
+ nbinfo version 2.0.0.b7fb7b62
+
+********************************************************************************
+Overall Info
+********************************************************************************
+Network Name:                                                 yolov8n_uint8_NCHW
+Version:                                                                 0x20000
+Target:                                                               0x1000003b
+Core Count:                                                                    1
+AXI SRAM Size:                                                                 0
+VIP SRAM Size:                                                           0x80000
+Memory Pool Size (bytes):                                                1874944
+Memory Pool Alignment:                                                        64
+Layer Count:                                                                  93
+Operation Count:                                                             151
+Input Count:                                                                   1
+Output Count                                                                   6
+CheckSum Value:                                                       0x8d0cb5bb
+********************************************************************************
+nbg file name pruebas/calibrados/yolov8n/yolov8n.nb
+
+ nbinfo version 2.0.0.b7fb7b62
+
+
+********************************************************************************
+Input Table
+********************************************************************************
+Input 0
+Dim Count:                                                                     4
+Size of Dim[0]:                                                              640
+Size of Dim[1]:                                                              384
+Size of Dim[2]:                                                                3
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.003922
+TF Zeropoint:                                                                  0
+Memory Size (bytes):                                                      737280
+input name:                                                      input/output[0]
+********************************************************************************
+nbg file name pruebas/calibrados/yolov8n/yolov8n.nb
+
+ nbinfo version 2.0.0.b7fb7b62
+
+
+********************************************************************************
+Output Table
+********************************************************************************
+Output 0
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               80
+Size of Dim[1]:                                                               48
+Size of Dim[2]:                                                               64
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.130262
+TF Zeropoint:                                                                 59
+Memory Size (bytes):                                                      245760
+output name:                                                        uid_11_out_0
+********************************************************************************
+Output 1
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               40
+Size of Dim[1]:                                                               24
+Size of Dim[2]:                                                               64
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.096936
+TF Zeropoint:                                                                 72
+Memory Size (bytes):                                                       61440
+output name:                                                        uid_10_out_0
+********************************************************************************
+Output 2
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               20
+Size of Dim[1]:                                                               12
+Size of Dim[2]:                                                               64
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.079704
+TF Zeropoint:                                                                 92
+Memory Size (bytes):                                                       15360
+output name:                                                         uid_9_out_0
+********************************************************************************
+Output 3
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               80
+Size of Dim[1]:                                                               48
+Size of Dim[2]:                                                               80
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.136727
+TF Zeropoint:                                                                240
+Memory Size (bytes):                                                      307200
+output name:                                                         uid_8_out_0
+********************************************************************************
+Output 4
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               40
+Size of Dim[1]:                                                               24
+Size of Dim[2]:                                                               80
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.214788
+TF Zeropoint:                                                                244
+Memory Size (bytes):                                                       76800
+output name:                                                         uid_7_out_0
+********************************************************************************
+Output 5
+Dim Count:                                                                     4
+Size of Dim[0]:                                                               20
+Size of Dim[1]:                                                               12
+Size of Dim[2]:                                                               80
+Size of Dim[3]:                                                                1
+Data Format:                                             VIP_BUFFER_FORMAT_UINT8
+Data Type:                                                VIP_BUFFER_TYPE_TENSOR
+Quantization Format:                                VIP_BUFFER_QUANTIZE_TF_ASYMM
+TF Scale:                                                               0.199063
+TF Zeropoint:                                                                241
+Memory Size (bytes):                                                       19200
+output name:                                                         uid_6_out_0
+********************************************************************************

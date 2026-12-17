@@ -1,0 +1,4 @@
+*.sh text eol=lf
+*.nb binary
+*.onnx binary
+SHA256SUMS text eol=lf

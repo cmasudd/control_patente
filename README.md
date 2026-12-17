@@ -1,6 +1,32 @@
 # control_patente
 
-Reconocimiento de patentes vehiculares chilenas (ALPR) con registro de entradas y salidas, pensado para correr en un computador embebido **Orange Pi 4 Pro** (Allwinner A733, NPU VIP9000) en modo headless.
+## Prueba rápida en Orange Pi Zero 3W A733
+
+Desde la raíz, con la imagen que ya ejecuta la demo NPU y una webcam conectada, usar una sesión gráfica para ajustar la línea de conteo.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-webcam.txt
+.venv/bin/python validar_webcam.py --segundos 30
+```
+
+1. Arrastra la línea sobre la calle, pulsa `i` para invertir la flecha de entrada y espacio para grabar. Usa `f` para terminar antes.
+2. En la reproducción pulsa `e` por entrada y `s` por salida. Espacio pausa, `z` deshace y `r` reinicia el conteo. Al final confirma con Enter. Añade `--solo-autos` si solo contarás autos.
+3. Consulta `pruebas/validacion/<fecha>/ranking.txt` y `resumen.csv`. El video local `calle.avi` se conserva hasta que lo borres. La comparación usa el mismo tramo sin OCR. Ordena por suma de errores absolutos de entradas y salidas. En empate prioriza alcanzar los FPS de captura y luego menos tiempo de CPU por cuadro. Si ninguno de los empatados alcanza el objetivo, prioriza más FPS. Puedes fijar `--fps-objetivo 15`.
+
+Por SSH usa `--headless --linea h:0.5:abajo` e ingresa los totales en la terminal. Con `--video ruta.avi --esperado 12 9` puedes repetir una muestra sin cámara. Para ver solo el detector en vivo ejecuta `bash yolo11n.sh --sin-fotos`.
+
+Para comparar sin clasificación, sustituir la ruta y los totales de ejemplo por las entradas y salidas contadas a mano. La línea horizontal del ejemplo cuenta hacia abajo como entrada.
+
+```bash
+bash comparar.sh /ruta/calle.mp4 --linea h:0.5:abajo --esperado 12 9
+```
+
+Revisar `pruebas/comparacion/<fecha>/resumen.csv`. Comparar primero el error por sentido y luego el rendimiento y uso de CPU. La demo YOLOv5 requiere `/opt/yolov5/model/yolov5.nb`. Para YOLOv8n, YOLO11n y YOLO26n usar `bash yolov8n.sh` (NPU), `bash yolov8n_cpu.sh` o `bash yolov8n_gpu.sh` (OpenCL), cambiando el nombre según corresponda. La disponibilidad de OpenCL depende de la imagen y de OpenCV.
+
+Los modelos están en `modelos/`. Para trasladar las pruebas sin Git, ejecutar `python3 scripts/empaquetar_orangepi.py` y descomprimir `pruebas/OrangePi_Repo.zip` en la placa. Ver [guía del A733](docs/flujo_a733.md).
+
+Conteo de vehículos y reconocimiento opcional de patentes chilenas en **Orange Pi 4 Pro** y **Zero 3W** (Allwinner A733). El modelo predeterminado es el YOLOv5 de la imagen del sistema. La prueba de la Zero 3W en hardware está pendiente.
 
 Proyecto de Centro C+ – Universidad del Desarrollo. Estado: **prototipo / pruebas (v0.1.0)**.
 
@@ -52,10 +78,23 @@ data/cl_plates/               fotos de prueba (Wikimedia Commons) + CREDITS.md
 ```
 
 - Detecta autos, motos, buses y camiones con YOLOv5 en la NPU (~43 ms/cuadro) y los sigue entre cuadros.
-- Cuenta cada vehículo una vez al cruzar la línea; la flecha verde indica el sentido que cuenta como ENTRA.
+- Cuenta una vez por trayectoria. La flecha verde indica ENTRA. Con `--solo-autos` excluye motos, buses y camiones según la clase estimada al cruzar.
+- El centro del vehículo debe atravesar el segmento dibujado y salir de la banda de tolerancia (`--banda-px 6` por lado). Coloca los extremos dentro de la calzada y evita los autos estacionados. El ancho de banda se mide en píxeles del video.
 - **En la ventana:** arrastra con el mouse para dibujar la línea (cualquier ángulo); el botón **INVERTIR** (o tecla `i`) cambia el sentido de entrada; **REINICIAR** (o tecla `r`) vuelve el marcador a 0 sin borrar datos (queda registrado en la tabla `reinicios`). El marcador parte en 0 en cada inicio. Se guarda en `config_linea.json` y se reutiliza en modo `--headless`.
-- Con `--patentes`, intenta leer la patente de cada vehículo en segundo plano sin frenar el conteo.
+- Con `--capturas CARPETA` guarda una foto por cruce al terminar el seguimiento. Prefiere la vista completa de mayor área. Si solo hay una vista parcial, usa el cuadro del cruce. El conteo queda registrado incluso sin foto. Con `--patentes` también intenta leer en segundo plano.
 - Resultados en la tabla `conteos` de la base SQLite (`--db`) y, con `--csv CARPETA`, un CSV por día.
+
+### Contar ahora y leer después
+
+```bash
+scripts/iniciar_conteo.sh --banda-px 10
+# Al terminar, si se necesitan las patentes
+.venv/bin/python -m control_patente.leer_pendientes --db pruebas/conteo.db --csv pruebas/csv
+```
+
+La lectura posterior solo procesa filas con foto y sin patente. Una lectura aceptada actualiza esa fila sin sumar un cruce. Si falla, queda pendiente. Para contar sin guardar imágenes, usa directamente `python -m control_patente.conteo --fuente 0`.
+
+Consulta [las pruebas de flujo y la preparación para la NPU](docs/flujo_a733.md) para reproducir los ensayos en PC o Zero 3W.
 
 ### Modo kiosko al encender
 
@@ -67,7 +106,7 @@ sudo reboot                               # al volver, el conteo se abre solo co
 scripts/instalar_autoinicio.sh --quitar   # para desactivarlo
 ```
 
-- `scripts/autoinicio_conteo.sh` espera la webcam, evita que la pantalla se apague y lanza `scripts/iniciar_conteo.sh` (webcam 0, con lectura de patentes).
+- `scripts/autoinicio_conteo.sh` espera la webcam, evita que la pantalla se apague y lanza `scripts/iniciar_conteo.sh` (webcam 0, fotos y OCR diferido). Para leer durante la sesión usa `scripts/iniciar_conteo.sh --patentes`.
 - Si el programa se cae, se vuelve a abrir a los 5 s. Si se cierra con **CERRAR**, `q` o `Esc`, queda cerrado hasta el próximo reinicio (o hasta abrirlo con el ícono del escritorio).
 - En HDMI se abre en una ventana para poder usar el escritorio. En el LCD se mantiene la pantalla completa. Si faltan cuadros durante 6 s, el conteo se cierra con error y el autoinicio espera la webcam para reintentar.
 
@@ -112,7 +151,7 @@ Con `scripts/iniciar_conteo.sh` (y por lo tanto con el autoinicio) todo se guard
 |---|---|
 | `pruebas/conteo.db` | Base SQLite: tabla `conteos` (fecha/hora, ENTRA/SALE, clase, patente, recorte) y tabla `reinicios`. Se acumula entre reinicios; nunca se borra sola. |
 | `pruebas/csv/conteo_AAAA-MM-DD.csv` | Un CSV por día, actualizado con cada vehículo contado (separador `;`, se abre directo en Excel). |
-| `pruebas/capturas_conteo/` | Recortes de los vehículos cuya patente se leyó. |
+| `pruebas/capturas_conteo/` | Recortes de los vehículos contados. Se conservan aunque falle el OCR. Revisar el espacio libre y definir la retención. |
 | `pruebas/conteo.log` | Registro del programa (inicios, cambios de línea, errores). |
 
 Para exportar otro rango de fechas o ver los totales por día:
@@ -137,8 +176,8 @@ Si el resumen tiene más de 3 intervalos de antigüedad, avisa `SIN DATOS`: el c
 
 ## Próximos pasos
 
-1. Script de video: detección de movimiento → seguimiento → votación entre cuadros → línea virtual (entra/sale) → SQLite.
-2. Mejorar los detectores y recompilarlos para la NPU (formato `.nb`, toolkit Acuity): primero llevar el detector de patentes a la NPU, después reentrenar con imágenes de la cámara real y evaluar YOLOv8/YOLO11. Detalle en [docs/mejoras_detector.md](docs/mejoras_detector.md).
+1. Validar el conteo por sentido con la cámara fija y videos independientes de los usados para ajustar la línea.
+2. Comparar los candidatos compilados para A733 con el YOLOv5s de la imagen del sistema. Ver [pruebas y preparación](docs/flujo_a733.md).
 3. Servicio `systemd` headless (sin pantalla); con pantalla ya existe el modo kiosko.
 
 ## Licencias

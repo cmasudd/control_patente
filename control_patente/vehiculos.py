@@ -15,10 +15,40 @@ def _sig(x):
     return 1 / (1 + np.exp(-x))
 
 
+def preparar_v5(bgr, lado, letterbox):
+    """La demo del SDK centra la imagen sobre fondo negro. El modo original la estira."""
+    h, w = bgr.shape[:2]
+    if not letterbox:
+        return cv2.resize(bgr, (lado, lado)), (0, 0, lado, lado)
+    escala = lado / max(w, h)
+    nw, nh = max(1, int(w * escala)), max(1, int(h * escala))
+    x, y = (lado - nw) // 2, (lado - nh) // 2
+    img = np.zeros((lado, lado, 3), dtype=np.uint8)
+    img[y:y + nh, x:x + nw] = cv2.resize(bgr, (nw, nh))
+    return img, (x, y, nw, nh)
+
+
 class DetectorVehiculos:
-    def __init__(self, modelo="/opt/yolov5/model/yolov5.nb", conf=0.35, nms=0.45, clases=CLASES_VEHICULO):
+    def __init__(self, modelo="/opt/yolov5/model/yolov5.nb", conf=0.35, nms=0.45,
+                 clases=CLASES_VEHICULO, letterbox=False):
         self.red = RedNPU(modelo)
         self.lado = self.red.entradas[0].dims[0]
+        self.letterbox = letterbox
+        self.decodificar = DecodificadorV5(conf, nms, clases)
+
+    def detectar(self, bgr):
+        """Devuelve lista de (x1, y1, x2, y2, conf, clase_id) en coordenadas de la imagen original."""
+        h, w = bgr.shape[:2]
+        imagen, region = preparar_v5(bgr, self.lado, self.letterbox)
+        rgb = cv2.cvtColor(imagen, cv2.COLOR_BGR2RGB)
+        salidas = self.red.ejecutar(rgb.transpose(2, 0, 1))  # NCHW uint8
+        return self.decodificar(salidas, w, h, region)
+
+
+class DecodificadorV5:
+    """Mismo postproceso para la NPU y las tres salidas crudas del ONNX del SDK."""
+
+    def __init__(self, conf, nms=0.45, clases=CLASES_VEHICULO):
         self.conf, self.nms, self.clases = conf, nms, clases
         self._grillas = {}
 
@@ -28,12 +58,7 @@ class DetectorVehiculos:
             self._grillas[(ny, nx)] = np.stack((xv, yv), -1).reshape(1, ny, nx, 2).astype(np.float32)
         return self._grillas[(ny, nx)]
 
-    def detectar(self, bgr):
-        """Devuelve lista de (x1, y1, x2, y2, conf, clase_id) en coordenadas de la imagen original."""
-        h, w = bgr.shape[:2]
-        s = self.lado
-        rgb = cv2.cvtColor(cv2.resize(bgr, (s, s)), cv2.COLOR_BGR2RGB)
-        salidas = self.red.ejecutar(rgb.transpose(2, 0, 1))  # NCHW uint8
+    def __call__(self, salidas, w, h, region):
         cajas, confs, ids = [], [], []
         for out, anclas, paso in zip(salidas, ANCLAS, PASOS):
             p = out[0]  # (3, ny, nx, 85)
@@ -59,9 +84,13 @@ class DetectorVehiculos:
         if not cajas:
             return []
         idx = cv2.dnn.NMSBoxesBatched(cajas, confs, ids, self.conf, self.nms)
-        sx, sy = w / s, h / s
+        izq, arriba, nw, nh = region
+        sx, sy = w / nw, h / nh
         res = []
         for i in np.array(idx).flatten():
             x, y, bw, bh = cajas[i]
-            res.append((max(0, x * sx), max(0, y * sy), min(w, (x + bw) * sx), min(h, (y + bh) * sy), confs[i], ids[i]))
+            x1, y1 = max(0, (x - izq) * sx), max(0, (y - arriba) * sy)
+            x2, y2 = min(w, (x + bw - izq) * sx), min(h, (y + bh - arriba) * sy)
+            if x2 > x1 and y2 > y1:
+                res.append((x1, y1, x2, y2, confs[i], ids[i]))
         return res

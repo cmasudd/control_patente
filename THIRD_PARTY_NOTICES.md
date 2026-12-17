@@ -13,7 +13,11 @@
 
 Todas son compatibles con GPL-3.0-only.
 
-## Modelos pre-entrenados (descargados en tiempo de ejecución, no redistribuidos)
+## Modelos de flujo incluidos
+
+`modelos/` contiene conversiones ONNX y NPU de [YOLOv8n, YOLO11n y YOLO26n COCO](https://github.com/ultralytics/assets/releases/tag/v8.4.0) de Ultralytics. Consultar [AGPL-3.0](modelos/LICENSE) y [proceso de conversión](docs/flujo_a733.md). El SDK de Allwinner y la demo original se obtienen por separado.
+
+## Modelos de patentes descargados en tiempo de ejecución
 
 - `yolo-v9-t-384-license-plate-end2end`, `yolo-v9-t-256-license-plate-end2end` – proyecto open-image-models (MIT).
 - `cct-xs-v1-global-model` – proyecto fast-plate-ocr (MIT).

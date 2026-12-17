@@ -1,6 +1,6 @@
 # Cómo mejorar los detectores (YOLO) y llevarlos a la NPU
 
-Notas de trabajo (2026-12-14). Nada de esto está implementado todavía: es el plan para la próxima etapa.
+Notas iniciales del 14 de diciembre de 2026. La prioridad actual es el conteo. Ver [resultados, pruebas y preparación para A733](flujo_a733.md).
 
 ## Situación actual
 

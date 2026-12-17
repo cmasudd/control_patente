@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Centro C+ - Universidad del Desarrollo y autores (ver AUTHORS.md)
 """Conteo de vehículos que entran y salen de una calle.
 
-Detecta vehículos (auto, moto, bus, camión) con YOLOv5 en la NPU, los sigue entre cuadros y
+Detecta vehículos (auto, moto, bus, camión) con YOLO en la NPU o CPU, los sigue entre cuadros y
 cuenta cada cruce de una línea virtual según su sentido. Opcionalmente intenta leer la patente
 en segundo plano (CPU) sin frenar el conteo.
 
@@ -15,7 +15,7 @@ qué sentido es ENTRA; botón REINICIAR (o tecla r) vuelve el contador a 0 (los 
   python -m control_patente.conteo --fuente rtsp://... --headless --patentes
 
 Los resultados quedan en --db (SQLite: tablas conteos y reinicios), un CSV por día en --csv y los
-recortes con patente en --capturas. Para exportar otro rango: python -m control_patente.exportar.
+recortes en --capturas. Para leerlos después: python -m control_patente.leer_pendientes.
 
 Chequeo remoto liviano (SSH/PuTTY, sin pantalla): cada --estado-cada segundos deja un resumen y una
 miniatura en --estado; se ven con: python -m control_patente.estado --imagen
@@ -23,6 +23,7 @@ miniatura en --estado; se ven con: python -m control_patente.estado --imagen
 import argparse
 import collections
 import datetime as dt
+import json
 import logging
 import pathlib
 import queue
@@ -33,11 +34,11 @@ import time
 import cv2
 import numpy as np
 
-from .chile import corregir, formatear
+from .leer_pendientes import crear_lector, leer
 from .estado import CARPETA as CARPETA_ESTADO, EscritorEstado
 from .exportar import csv_del_dia
 from .vehiculos import CLASES_VEHICULO, DetectorVehiculos
-from .linea import LineaConteo
+from .linea import EstadoCruce, LineaConteo
 from .video import Camara, tecla_ventana
 
 log = logging.getLogger("conteo")
@@ -53,7 +54,7 @@ class Vehiculo:
         self.caja, self.t_ult, self.visto = caja, t, 1
         self.clases = collections.Counter({clase: conf})
         self.puntos = collections.deque([self.centro], maxlen=40)
-        self.lado_ini = None
+        self.cruce = EstadoCruce()
         self.contado = None          # id de fila en la BD cuando ya se contó
         self.recorte, self.area_rec = None, 0
 
@@ -80,6 +81,15 @@ def _iou(a, b):
     return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i + 1e-6)
 
 
+def sin_duplicados(dets):
+    """COCO puede etiquetar la misma caja como auto y camión. La NMS por clase conserva ambas."""
+    resultado = []
+    for d in sorted(dets, key=lambda caja: caja[4], reverse=True):
+        if not any(d[5] != r[5] and _iou(d, r) > 0.8 for r in resultado):
+            resultado.append(d)
+    return resultado
+
+
 class Seguidor:
     """Asociación codiciosa por IoU y distancia, con predicción lineal de la posición
     (los autos rápidos se mueven mucho entre cuadros)."""
@@ -88,6 +98,10 @@ class Seguidor:
         self.vehiculos, self.ttl = [], ttl
 
     def actualizar(self, dets, t):
+        dets = sin_duplicados(dets)
+        # Una detección nueva no debe heredar el lado de una pista ya vencida.
+        vencidos = [v for v in self.vehiculos if t - v.t_ult > self.ttl]
+        self.vehiculos = [v for v in self.vehiculos if t - v.t_ult <= self.ttl]
         pares = []
         for v in self.vehiculos:
             # predicción: última posición + último desplazamiento
@@ -98,6 +112,10 @@ class Seguidor:
             w = v.caja[2] - v.caja[0]
             h = v.caja[3] - v.caja[1]
             for j, d in enumerate(dets):
+                # Evitar que una pista en primer plano salte a un vehículo lejano al desaparecer.
+                area = (d[2] - d[0]) * (d[3] - d[1])
+                if min(area, w * h) < 0.25 * max(area, w * h):
+                    continue
                 cx, cy = (d[0] + d[2]) / 2, (d[1] + d[3]) / 2
                 dist = np.hypot(cx - pc[0], cy - pc[1]) / max(w, h, 1)
                 io = _iou(v.caja, d[:4])
@@ -115,8 +133,6 @@ class Seguidor:
         for j, d in enumerate(dets):
             if j not in usados_d:
                 self.vehiculos.append(Vehiculo(tuple(d[:4]), d[5], d[4], t))
-        vencidos = [v for v in self.vehiculos if t - v.t_ult > self.ttl]
-        self.vehiculos = [v for v in self.vehiculos if t - v.t_ult <= self.ttl]
         return vencidos
 
 
@@ -152,7 +168,8 @@ class RegistroConteo:
     def poner_patente(self, fila, patente, captura):
         with self.lock:
             self.db.execute("UPDATE conteos SET patente=?, captura=? WHERE id=?", (patente, captura, fila))
-            self.ultima_patente = (fila, patente)
+            if patente:
+                self.ultima_patente = (fila, patente)
             self.db.commit()
             ts = self.db.execute("SELECT ts FROM conteos WHERE id=?", (fila,)).fetchone()
             self._csv(ts[0][:10] if ts else None)
@@ -174,42 +191,73 @@ class RegistroConteo:
 
 # --------------------------------------------------------------------------- patentes en segundo plano
 class LectorPatentes(threading.Thread):
-    """Lee la patente del mejor recorte de cada vehículo contado, sin bloquear el conteo."""
+    """Guarda el mejor recorte y, opcionalmente, ejecuta OCR sin bloquear el conteo."""
 
-    def __init__(self, registro, carpeta, conf_min=0.8):
+    def __init__(self, registro, carpeta, conf_min=0.8, lado=384, ejecutar_ocr=True):
         super().__init__(daemon=True)
         self.cola = queue.Queue(maxsize=8)
         self.reg, self.carpeta, self.conf_min = registro, carpeta, conf_min
+        self.lado = lado
+        self.ejecutar_ocr = ejecutar_ocr
+        self.leidas = self.omitidas = self.fotos = 0
         if carpeta:
             pathlib.Path(carpeta).mkdir(parents=True, exist_ok=True)
 
-    def enviar(self, fila, recorte):
-        try:
-            self.cola.put_nowait((fila, recorte))
-        except queue.Full:
-            log.debug("cola de patentes llena; se omite")
+    def enviar(self, fila, recorte, esperar=False):
+        while self.is_alive():
+            try:
+                self.cola.put((fila, recorte), timeout=0.2 if esperar else 0)
+                return
+            except queue.Full:
+                if not esperar:
+                    break
+        self.omitidas += 1
+        log.warning("Lector detenido o cola llena, se omite la fila %d", fila)
+
+    def cerrar(self, limite=10):
+        # Una cola vacía puede tener aún una lectura en curso.
+        fin = time.monotonic() + limite
+        while self.is_alive() and time.monotonic() < fin:
+            try:
+                self.cola.put(None, timeout=0.2)
+                self.join(timeout=max(0, fin - time.monotonic()))
+                break
+            except queue.Full:
+                continue
+        if self.is_alive():
+            log.warning("El lector no terminó en %s segundos, pueden faltar patentes", limite)
 
     def run(self):
-        from fast_alpr import ALPR
-        alpr = ALPR(detector_model="yolo-v9-t-384-license-plate-end2end", ocr_model="cct-xs-v1-global-model")
+        alpr = None
+        if self.ejecutar_ocr:
+            try:
+                alpr = crear_lector(self.lado)
+            except Exception:
+                log.exception("No se pudo cargar OCR, continúa el conteo y la captura")
         while True:
-            fila, rec = self.cola.get()
-            mejor = (None, 0.0)
-            for r in alpr.predict(rec):
-                if not (r.ocr and r.ocr.text):
-                    continue
-                c = r.ocr.confidence
-                c = float(np.mean(c)) if isinstance(c, (list, tuple, np.ndarray)) else float(c)
-                pat = corregir(r.ocr.text)[0] if c >= self.conf_min else None
-                if pat and c > mejor[1]:
-                    mejor = (pat, c)
-            if mejor[0]:
-                ruta = None
-                if self.carpeta:
-                    ruta = str(pathlib.Path(self.carpeta) / f"{dt.datetime.now():%Y%m%d_%H%M%S}_{mejor[0]}.jpg")
-                    cv2.imwrite(ruta, rec)
-                self.reg.poner_patente(fila, mejor[0], ruta)
-                log.info("   patente fila %d: %s (%.0f%%)", fila, formatear(mejor[0]), mejor[1] * 100)
+            item = self.cola.get()
+            if item is None:
+                return
+            fila, rec = item
+            ruta = pat = None
+            if self.carpeta:
+                archivo = pathlib.Path(self.carpeta) / f"{dt.datetime.now():%Y%m%d_%H%M%S_%f}_{fila}.jpg"
+                try:
+                    if not cv2.imwrite(str(archivo), rec, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+                        raise OSError("No se pudo escribir el JPEG")
+                    ruta = str(archivo.resolve())
+                    self.fotos += 1
+                except (cv2.error, OSError) as exc:
+                    log.warning("Falló la captura de la fila %d: %s", fila, exc)
+            if alpr:
+                try:
+                    pat, _ = leer(alpr, rec, self.conf_min)
+                except Exception:
+                    log.exception("Falló la lectura de la fila %d", fila)
+            if ruta or pat:
+                self.reg.poner_patente(fila, pat, ruta)
+            if pat:
+                self.leidas += 1
 
 
 def monitores():
@@ -233,29 +281,53 @@ def main():
     ap.add_argument("--config", default="config_linea.json", help="archivo donde se guarda la línea")
     ap.add_argument("--conf", type=float, default=0.35, help="confianza mínima del detector de vehículos")
     ap.add_argument("--min-cuadros", type=int, default=3, help="cuadros mínimos de seguimiento para contar")
+    ap.add_argument("--banda-px", type=int, default=6, help="tolerancia a cada lado de la línea en píxeles (6)")
+    ap.add_argument("--solo-autos", action="store_true", help="contar solo vehículos clasificados como auto al cruzar")
     ap.add_argument("--patentes", action="store_true", help="intentar leer la patente de cada vehículo contado")
+    ap.add_argument("--lado-patente", type=int, choices=(256, 384), default=384,
+                    help="resolución de YOLOv9-t sobre el recorte del vehículo")
+    ap.add_argument("--metricas", type=pathlib.Path, help="guardar resumen JSON de la prueba sin identificadores")
     ap.add_argument("--db", default="conteo.db")
     ap.add_argument("--csv", default="", help="carpeta donde mantener un CSV por día (conteo_AAAA-MM-DD.csv)")
-    ap.add_argument("--capturas", default="", help="carpeta para guardar recortes con patente leída")
+    ap.add_argument("--capturas", default="", help="guardar una foto por cruce incluso sin OCR")
     ap.add_argument("--grabar", default="", help="guardar el video anotado en este archivo .mp4")
     ap.add_argument("--estado", default=CARPETA_ESTADO,
                     help="carpeta del resumen para chequeo remoto ('' = no escribir)")
     ap.add_argument("--estado-cada", type=float, default=5.0, help="segundos entre resúmenes")
-    ap.add_argument("--modelo", default="/opt/yolov5/model/yolov5.nb")
+    ap.add_argument("--modelo", default="/opt/yolov5/model/yolov5.nb",
+                    help="YOLOv5 .nb en VIPLite o YOLOv5s del SDK y YOLOv8/11/26 COCO .onnx en CPU")
+    ap.add_argument("--letterbox-v5", action="store_true", help="conservar proporciones en YOLOv5 como en el SDK")
+    ap.add_argument("--postproceso", help="post.onnx de scripts/preparar_a733.py para un cuerpo .nb u .onnx")
+    ap.add_argument("--gpu", action="store_true", help="OpenCV DNN OpenCL experimental con ONNX 640x384")
     a = ap.parse_args()
+    if a.banda_px < 0 or a.min_cuadros < 1:
+        ap.error("--banda-px debe ser >= 0 y --min-cuadros >= 1")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     for n in ("open_image_models", "fast_alpr", "fast_plate_ocr"):
         logging.getLogger(n).setLevel(logging.WARNING)
 
     fuente = int(a.fuente) if a.fuente.isdigit() else a.fuente
+    try:
+        linea = LineaConteo.desde_texto(a.linea) if a.linea else LineaConteo.cargar(a.config, "v:0.5:derecha")
+    except (ValueError, TypeError, KeyError) as exc:
+        ap.error(f"Línea inválida: {exc}")
+    if a.gpu:
+        if a.postproceso or not a.modelo.lower().endswith(".onnx"):
+            ap.error("--gpu requiere un ONNX completo de 640x384")
+        from .vehiculos_onnx import DetectorOpenCL
+        det = DetectorOpenCL(a.modelo, conf=a.conf)
+        log.info("OpenCL solicitado en %s", det.dispositivo)
+    elif a.postproceso or a.modelo.lower().endswith(".onnx"):
+        from .vehiculos_onnx import DetectorONNX
+        det = DetectorONNX(a.modelo, conf=a.conf, letterbox=a.letterbox_v5, post=a.postproceso)
+    else:
+        det = DetectorVehiculos(a.modelo, conf=a.conf, letterbox=a.letterbox_v5)
     cam = Camara(fuente, a.ancho, a.alto)
-    det = DetectorVehiculos(a.modelo, conf=a.conf)
-    linea = LineaConteo.desde_texto(a.linea) if a.linea else LineaConteo.cargar(a.config, "v:0.5:derecha")
     reg = RegistroConteo(a.db, a.csv)
     lector = None
-    if a.patentes:
-        lector = LectorPatentes(reg, a.capturas)
+    if a.patentes or a.capturas:
+        lector = LectorPatentes(reg, a.capturas, lado=a.lado_patente, ejecutar_ocr=a.patentes)
         lector.start()
     seg = Seguidor()
     hoy_e, hoy_s = reg.totales_hoy()
@@ -307,8 +379,11 @@ def main():
 
     def terminar(v):
         if lector and v.contado and v.recorte is not None:
-            lector.enviar(v.contado, v.recorte)
+            lector.enviar(v.contado, v.recorte, esperar=cam.es_archivo)
 
+    tiempos = []
+    inicio = time.perf_counter()
+    cpu_inicio = time.process_time()
     t_fps, n_fps, fps = time.time(), 0, 0.0
 
     def atender():
@@ -323,38 +398,39 @@ def main():
         return ui["cerrar"] or tecla in (ord("q"), 27)
 
     try:
-        for cuadro in cam.cuadros(atender):
+        for n, cuadro in enumerate(cam.cuadros(atender), start=1):
             h, w = cuadro.shape[:2]
+            if ui["reiniciar"] or ui["cambio"] or ui["tam"] != (w, h):
+                for v in seg.vehiculos:
+                    v.cruce = EstadoCruce(contado=v.contado is not None)
             ui["tam"] = (w, h)
-            t = time.time()
+            # En archivos la duración de cada pista depende del video, no de la velocidad del detector.
+            t = n / cam.fps_fuente if cam.es_archivo else time.monotonic()
             if ui["reiniciar"]:
                 ui["reiniciar"] = False
                 marcador.update(ENTRA=0, SALE=0, desde=dt.datetime.now())
-                for v in seg.vehiculos:  # los que ya están en pantalla no se cuentan de nuevo
-                    v.lado_ini = linea.lado(v.centro, w, h)
                 reg.marcar_reinicio("boton")
                 log.info("Contador reiniciado")
             if ui["cambio"]:
                 ui["cambio"] = False
                 linea.guardar(a.config)
-                for v in seg.vehiculos:  # reiniciar el lado de referencia para no contar por el cambio de línea
-                    v.lado_ini = linea.lado(v.centro, w, h)
                 log.info("Línea actualizada: %s -> %s, ENTRA hacia lado %+d (guardada en %s)",
                          tuple(round(c, 3) for c in linea.p1), tuple(round(c, 3) for c in linea.p2),
                          linea.sentido, a.config)
+            if a.metricas:
+                t_det = time.perf_counter()
             dets = det.detectar(cuadro)
+            if a.metricas:
+                tiempos.append(1000 * (time.perf_counter() - t_det))
             for v in seg.actualizar(dets, t):
                 terminar(v)
 
             for v in seg.vehiculos:
                 if v.t_ult != t:
                     continue
-                lado = linea.lado(v.centro, w, h)
-                if v.lado_ini is None:
-                    v.lado_ini = linea.lado(v.puntos[0], w, h)
-                if v.contado is None and lado != v.lado_ini and v.visto >= a.min_cuadros \
-                        and linea.dentro_del_tramo(v.centro, w, h):
-                    d = linea.direccion(v.lado_ini, lado)
+                d = linea.actualizar(v.cruce, v.centro, w, h, banda=a.banda_px,
+                                     confirmado=v.visto >= a.min_cuadros)
+                if d and (not a.solo_autos or v.clase == "auto"):
                     v.contado = reg.contar(v, d)
                     sesion[d] += 1
                     marcador[d] += 1
@@ -364,8 +440,11 @@ def main():
                 if lector:  # guardar el recorte más grande que no toque los bordes
                     x1, y1, x2, y2 = map(int, v.caja)
                     area = (x2 - x1) * (y2 - y1)
-                    if area > v.area_rec and x1 > 2 and y1 > 2 and x2 < w - 2 and y2 < h - 2:
+                    completa = x1 > 2 and y1 > 2 and x2 < w - 2 and y2 < h - 2
+                    if area > 0 and ((completa and area > v.area_rec) or (d and v.recorte is None)):
                         v.recorte, v.area_rec = cuadro[y1:y2, x1:x2].copy(), area
+                        if not completa:
+                            v.area_rec = 0  # priorizar la próxima vista completa
 
             n_fps += 1
             if time.time() - t_fps >= 2:
@@ -374,7 +453,7 @@ def main():
             toca_estado = estado is not None and estado.toca()
             if not a.headless or a.grabar or toca_estado:
                 vis = cuadro
-                linea.dibujar(vis)
+                linea.dibujar(vis, banda=a.banda_px)
                 if ui["arrastre"]:
                     cv2.line(vis, ui["arrastre"][0], ui["arrastre"][1], (255, 255, 255), 2, cv2.LINE_AA)
                 for v in seg.vehiculos:
@@ -436,15 +515,29 @@ def main():
         for v in seg.vehiculos:
             terminar(v)
         if lector:
-            t0 = time.time()
-            while not lector.cola.empty() and time.time() - t0 < 10:
-                time.sleep(0.2)
+            lector.cerrar(limite=60 if cam.es_archivo else 10)
         cam.cerrar()
         if grabador:
             grabador.release()
         if not a.headless:
             cv2.destroyAllWindows()
         log.info("Terminado. Esta sesión: %d entran, %d salen.", sesion["ENTRA"], sesion["SALE"])
+        if a.metricas and tiempos:
+            duracion = time.perf_counter() - inicio
+            p50, p95 = np.percentile(tiempos[5:] or tiempos, [50, 95])
+            resumen = dict(modelo=pathlib.Path(a.modelo).name, cuadros=len(tiempos), letterbox_v5=a.letterbox_v5,
+                           banda_px=a.banda_px, linea=[linea.p1, linea.p2, linea.sentido], solo_autos=a.solo_autos,
+                           dispositivo_opencl=getattr(det, "dispositivo", None),
+                           cpu_ms_cuadro=round(1000 * (time.process_time() - cpu_inicio) / len(tiempos), 2),
+                           fps_total=round(len(tiempos) / duracion, 2),
+                           detector_ms_p50=round(float(p50), 2), detector_ms_p95=round(float(p95), 2),
+                           entra=sesion["ENTRA"], sale=sesion["SALE"],
+                           fotos=lector.fotos if a.capturas else None,
+                           lado_patente=a.lado_patente if a.patentes else None,
+                           patentes_aceptadas=lector.leidas if a.patentes else None,
+                           recortes_omitidos=lector.omitidas if lector else None)
+            a.metricas.parent.mkdir(parents=True, exist_ok=True)
+            a.metricas.write_text(json.dumps(resumen, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

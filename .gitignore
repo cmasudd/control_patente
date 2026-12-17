@@ -7,4 +7,6 @@ capturas/
 *.mp4
 *.avi
 pruebas/
+data/NPU Sample Program/
+data/video_calle/
 config_linea.json
