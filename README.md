@@ -163,7 +163,7 @@ Para exportar otro rango de fechas o ver los totales por día:
 
 ### Chequeo remoto liviano (SSH/PuTTY, sin pantalla)
 
-Cada 5 s (`--estado-cada`) el conteo deja en `/dev/shm/control_patente/` (en RAM, no gasta la SD) un `estado.json` (~200 bytes) y una `miniatura.jpg` del cuadro anotado (160 px, ~3 KB). Desde una sesión SSH:
+Cada 5 s (`--estado-cada`) el conteo deja en `/dev/shm/control_patente/` (en RAM, no gasta la SD) un `estado.json` (~200 bytes) y una `miniatura.jpg` del cuadro anotado (160 px por defecto, 640 px con `scripts/iniciar_conteo.sh`). Desde una sesión SSH:
 
 ```bash
 .venv/bin/python -m control_patente.estado                     # 16:27:00 E12 S9 +3 7.8fps | ENTRA auto 14:02:58 BBBB10
@@ -196,3 +196,28 @@ Detalle en [NOTICE.md](NOTICE.md) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES
 > **Datos personales.** Los registros de patentes con fecha y hora pueden ser datos personales. Las bases de datos y capturas generadas por el sistema no se publican en este repositorio. Ver [data/DATA_README.md](data/DATA_README.md).
 
 > **No respaldo.** Las modificaciones, productos o servicios de terceros basados en este material no representan necesariamente a Centro C+ ni a Universidad del Desarrollo.
+
+### Panel privado de conteo
+
+El panel muestra el marcador desde su último reinicio, la temperatura máxima de los sensores
+de CPU, los FPS y la última captura. Consulta los datos cada 5 segundos. Tras tres intervalos
+sin cuadros, oculta la imagen y los FPS. La hora del último dato usa la zona del navegador.
+El contador debe estar en ejecución para recibir imágenes.
+
+El servicio de usuario `panel-conteo` ejecuta `python3 -m control_patente.panel` en
+`127.0.0.1:8765`. La variable `PANEL_USUARIO` en `~/.config/control_patente/panel.env`
+debe contener el correo de acceso a Tailscale. El servidor solo acepta la identidad
+que Tailscale Serve entrega en `Tailscale-User-Login`. Los procesos locales pueden
+simular esa cabecera. Mantener el servidor en loopback y no exponerlo mediante otros proxies.
+
+En la Orange Pi, `ts-panel` ejecuta Tailscale en espacio de usuario. El servicio
+`publicar-panel` espera a que la cuenta coincida y configura Serve en el puerto 8080
+para la red privada. Consultar el enlace y el estado con estos comandos.
+
+```bash
+systemctl --user status ts-panel panel-conteo publicar-panel
+~/.local/bin/tailscale --socket="$XDG_RUNTIME_DIR/ts-panel.sock" serve status
+```
+
+Para retirar la publicación, detener primero `publicar-panel` y ejecutar
+`~/.local/bin/tailscale --socket="$XDG_RUNTIME_DIR/ts-panel.sock" serve --http=8080 off`.

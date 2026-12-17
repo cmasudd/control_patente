@@ -299,6 +299,7 @@ def main():
     ap.add_argument("--letterbox-v5", action="store_true", help="conservar proporciones en YOLOv5 como en el SDK")
     ap.add_argument("--postproceso", help="post.onnx de scripts/preparar_a733.py para un cuerpo .nb u .onnx")
     ap.add_argument("--gpu", action="store_true", help="OpenCV DNN OpenCL experimental con ONNX 640x384")
+    ap.add_argument("--ancho-miniatura", type=int, default=160, help="ancho de la captura para el panel y SSH")
     a = ap.parse_args()
     if a.banda_px < 0 or a.min_cuadros < 1:
         ap.error("--banda-px debe ser >= 0 y --min-cuadros >= 1")
@@ -334,7 +335,7 @@ def main():
     marcador = {"ENTRA": 0, "SALE": 0, "desde": dt.datetime.now()}  # lo que se muestra; parte en 0
     sesion = {"ENTRA": 0, "SALE": 0}
     reg.marcar_reinicio("inicio")
-    estado = EscritorEstado(a.estado, a.estado_cada) if a.estado else None
+    estado = EscritorEstado(a.estado, a.estado_cada, a.ancho_miniatura) if a.estado else None
     ultimo = None  # último vehículo contado, para el resumen remoto
     log.info("Iniciado. Fuente=%s línea=%s->%s sentido=%+d db=%s (antes hoy: %d entran, %d salen)", a.fuente,
              linea.p1, linea.p2, linea.sentido, a.db, hoy_e, hoy_s)

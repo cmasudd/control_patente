@@ -1,0 +1,9 @@
+[Unit]
+Description=Tailscale del panel de conteo
+[Service]
+ExecStart=%h/.local/bin/tailscaled --tun=userspace-networking --state=%h/.local/state/ts-panel/tailscaled.state --socket=%t/ts-panel.sock
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=default.target

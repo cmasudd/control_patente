@@ -11,5 +11,5 @@ export DISPLAY="${DISPLAY:-:0}"
 if grep -qsx connected /sys/class/drm/card*-HDMI-*/status; then
     set -- --ventana "$@"
 fi
-exec taskset -c 6,7 .venv/bin/python -u -m control_patente.conteo --fuente 0 \
+exec taskset -c 6,7 .venv/bin/python -u -m control_patente.conteo --fuente 0 --ancho-miniatura 640 \
      --db pruebas/conteo.db --csv pruebas/csv --capturas pruebas/capturas_conteo "$@" >> pruebas/conteo.log 2>&1

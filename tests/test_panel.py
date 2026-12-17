@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import json
+import tempfile
+import threading
+import time
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+from control_patente import panel
+
+
+class PruebaPanel(unittest.TestCase):
+    def setUp(self):
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        self.dir = Path(carpeta.name)
+        self.enterContext(patch.object(panel, "DIR", self.dir))
+        self.server = panel.ThreadingHTTPServer(("127.0.0.1", 0), panel.Panel)
+        self.server.usuario = "uno@example.org"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def consultar(self, ruta, usuario="uno@example.org"):
+        conexion = HTTPConnection(*self.server.server_address, timeout=3)
+        try:
+            conexion.request("GET", ruta, headers={"Tailscale-User-Login": usuario})
+            r = conexion.getresponse()
+            return r.status, r.read()
+        finally:
+            conexion.close()
+
+    def test_acceso(self):
+        for ruta in ("/", "/estado", "/camara.jpg"):
+            self.assertEqual(self.consultar(ruta, "otro@example.org")[0], 403)
+        self.assertEqual(self.consultar("/estado.json")[0], 404)
+
+    def test_estado(self):
+        self.assertFalse(json.loads(self.consultar("/estado")[1])["activo"])
+        (self.dir / "miniatura.jpg").write_bytes(b"imagen")
+        for edad, activo in [(0, True), (20, False)]:
+            datos = dict(t=time.time()-edad, cada=5, entra=4, sale=2, fps=18,
+                         desde="12:00", ultimo={"patente": "privada"})
+            (self.dir / "estado.json").write_text(json.dumps(datos))
+            e = json.loads(self.consultar("/estado")[1])
+            self.assertEqual(e["activo"], activo)
+            self.assertNotIn("ultimo", e)
+            self.assertEqual(self.consultar("/camara.jpg")[0], 200 if activo else 404)

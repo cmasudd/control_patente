@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteo vehicular · Orange Pi</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:5vh 5vw;max-width:1060px;background:#0b131d;color:#f3f7fb;font:16px system-ui;font-variant-numeric:tabular-nums}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.04em;margin:6px 0}
+small,footer{font-size:14px;color:#acbdcf}small{letter-spacing:.08em}
+#status{color:#ffc481;background:#302921;border-radius:20px;padding:8px 14px;font-size:14px}
+#status.on{color:#62efbc;background:#12352f}
+section,main{display:grid;gap:14px;margin:24px 0;grid-template-columns:1fr 1fr}
+main{grid-template-columns:2fr 1fr}
+article,figure{margin:0;background:#132231;border:1px solid #26394a;border-radius:18px;padding:22px}
+b{display:block;font-size:clamp(32px,6vw,60px);letter-spacing:-.04em}
+#entra{color:#60e7bb}#sale{color:#ffbd81}figure{padding:0;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:#070e15;color:#a7bbcc}
+img{width:100%}aside{display:grid;gap:14px}aside b{font-size:32px;margin-top:6px}
+@media(max-width:680px){main{grid-template-columns:1fr}aside{grid-template-columns:1fr 1fr}article{padding:16px}section,main{margin:16px 0}}
+</style>
+<header><div><small>ORANGE PI · CÁMARA 01</small><h1>Conteo vehicular</h1></div>
+<span id="status" role="status">Conectando…</span></header>
+<section><article>↘ Entradas<b id="entra">—</b></article><article>↗ Salidas<b id="sale">—</b></article></section>
+<main><figure><img hidden alt="Último cuadro del conteo" id="foto"><span id="aviso">Esperando imagen</span></figure>
+<aside><article>Video · FPS<b id="fps">—</b></article><article>CPU<b id="cpu">—</b></article></aside></main>
+<footer><span id="desde"></span><span id="hora"></span></footer>
+<script>
+const el=id=>document.getElementById(id), foto=el('foto');
+function mostrar(ok){foto.hidden=!ok;el('aviso').hidden=ok}
+foto.onload=()=>mostrar(true);foto.onerror=()=>mostrar(false);
+async function actualizar(){
+ let e={},estado='Sin conexión al panel';
+ try{
+  const r=await fetch('/estado',{signal:AbortSignal.timeout(4000)});
+  if(r.ok){e=await r.json();estado=e.activo?'● Cámara activa':'Sin cuadros recientes'}
+  else if(r.status===403) estado='Acceso restringido';
+ }catch{}
+ el('status').textContent=estado;el('status').classList.toggle('on',!!e.activo);
+ for(const k of ['entra','sale','fps'])el(k).textContent=e[k]??'—';
+ el('cpu').textContent=e.cpu==null?'—':e.cpu+' °C';
+ el('desde').textContent=e.desde?'Marcador desde '+e.desde+' UTC':'';
+ el('hora').textContent=e.t?'Último dato · '+new Date(e.t*1000).toLocaleString('es-CL'):'';
+ if(e.activo)foto.src='/camara.jpg?t='+e.t;
+ else{foto.removeAttribute('src');mostrar(false)}
+ setTimeout(actualizar,5000);
+}
+actualizar();
+</script></html>
