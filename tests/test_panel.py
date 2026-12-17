@@ -61,3 +61,17 @@ class PruebaPanel(unittest.TestCase):
         e = json.loads(self.consultar("/estado")[1])
         self.assertTrue(e["activo"])
         self.assertNotIn("patente", e)
+
+    def test_directo_publico(self):
+        from control_patente.panel_publico import Directo
+        self.server.RequestHandlerClass = Directo
+        datos = dict(t=time.time(), cada=5, entra=2, sale=1, desde="12:00", fps=20,
+                     ultimo={"patente": "privada"})
+        (self.dir / "estado.json").write_text(json.dumps(datos))
+        (self.dir / "miniatura.jpg").write_bytes(b"imagen")
+        self.assertEqual(self.consultar("/")[0], 200)
+        self.assertNotIn("ultimo", json.loads(self.consultar("/estado")[1]))
+        for ruta in ("/camara.jpg", "/estado.json", "/conteo.db", "/csv", "/capturas"):
+            self.assertEqual(self.consultar(ruta)[0], 403)
+        with patch.object(Directo, "video", lambda s: s.responder("video/test", b"ok")):
+            self.assertEqual(self.consultar("/video.mjpg?t=1"), (200, b"ok"))

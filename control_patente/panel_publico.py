@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Servicio de lectura para Remote.It en el puerto local 8767."""
 import json
+import os
 import time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
@@ -25,6 +26,13 @@ class Publico(panel.Panel):
         self.responder("application/json", json.dumps(datos).encode())
 
 
+class Directo(panel.Panel):
+    """Solo la vista, el resumen filtrado y la transmisión en vivo."""
+    def autorizado(self):
+        return self.path.split("?", 1)[0] in {"/", "/estado", "/video.mjpg"}
+
+
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8767), Publico) as servidor:
+    vista = Directo if os.environ.get("VIDEO_PUBLICO") == "1" else Publico
+    with ThreadingHTTPServer(("127.0.0.1", 8767), vista) as servidor:
         servidor.serve_forever()
