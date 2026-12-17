@@ -324,6 +324,8 @@ def main():
         det = DetectorONNX(a.modelo, conf=a.conf, letterbox=a.letterbox_v5, post=a.postproceso)
     else:
         det = DetectorVehiculos(a.modelo, conf=a.conf, letterbox=a.letterbox_v5)
+    nombre_modelo = pathlib.Path(a.modelo).stem.replace("yolo", "YOLO")
+    log.info("Detector de vehículos: %s", a.modelo)
     cam = Camara(fuente, a.ancho, a.alto)
     reg = RegistroConteo(a.db, a.csv)
     lector = None
@@ -471,7 +473,7 @@ def main():
                 cv2.putText(vis, f"SALEN:  {ms}", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 140, 255), 2)
                 cv2.putText(vis, f"balance {me - ms:+d}   {fps:.1f} FPS", (10, 98),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-                cv2.putText(vis, f"desde {marcador['desde']:%H:%M:%S}", (10, 120),
+                cv2.putText(vis, f"desde {marcador['desde']:%H:%M:%S}   {nombre_modelo}", (10, 120),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
                 if toca_estado:
                     if ultimo and reg.ultima_patente[0] == ultimo["fila"]:

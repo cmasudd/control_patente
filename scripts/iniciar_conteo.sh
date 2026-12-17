@@ -11,5 +11,19 @@ export DISPLAY="${DISPLAY:-:0}"
 if grep -qsx connected /sys/class/drm/card*-HDMI-*/status; then
     set -- --ventana "$@"
 fi
+# Respetar el modelo indicado manualmente, incluido el v5 del sistema.
+modelo=modelos/npu/yolo26n
+for arg in "$@"; do
+    case "$arg" in
+        --modelo|--modelo=*) modelo=; break ;;
+    esac
+done
+if [[ -n "$modelo" ]]; then
+    if (cd "$modelo" && sha256sum --status -c SHA256SUMS); then
+        set -- --modelo "$modelo/yolo26n.nb" --postproceso "$modelo/post.onnx" "$@"
+    else
+        echo "YOLO26n ausente o dañado, se usará YOLOv5s" >> pruebas/conteo.log
+    fi
+fi
 exec taskset -c 6,7 .venv/bin/python -u -m control_patente.conteo --fuente 0 --ancho-miniatura 640 \
      --db pruebas/conteo.db --csv pruebas/csv --capturas pruebas/capturas_conteo "$@" >> pruebas/conteo.log 2>&1

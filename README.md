@@ -106,7 +106,7 @@ sudo reboot                               # al volver, el conteo se abre solo co
 scripts/instalar_autoinicio.sh --quitar   # para desactivarlo
 ```
 
-- `scripts/autoinicio_conteo.sh` espera la webcam, evita que la pantalla se apague y lanza `scripts/iniciar_conteo.sh` (webcam 0, fotos y OCR diferido). Para leer durante la sesión usa `scripts/iniciar_conteo.sh --patentes`.
+- `scripts/autoinicio_conteo.sh` espera la webcam, evita que la pantalla se apague y lanza `scripts/iniciar_conteo.sh` (webcam 0, YOLO26n en NPU, fotos y OCR diferido). Para volver al detector anterior usa `scripts/iniciar_conteo.sh --modelo /opt/yolov5/model/yolov5.nb`. Para leer durante la sesión usa `scripts/iniciar_conteo.sh --patentes`.
 - Si el programa se cae, se vuelve a abrir a los 5 s. Si se cierra con **CERRAR**, `q` o `Esc`, queda cerrado hasta el próximo reinicio (o hasta abrirlo con el ícono del escritorio).
 - En HDMI se abre en una ventana para poder usar el escritorio. En el LCD se mantiene la pantalla completa. Si faltan cuadros durante 6 s, el conteo se cierra con error y el autoinicio espera la webcam para reintentar.
 
