@@ -88,6 +88,9 @@ class Panel(BaseHTTPRequestHandler):
                 return self.send_error(404)
         else:
             return self.send_error(404)
+        self.responder(tipo, cuerpo)
+
+    def responder(self, tipo, cuerpo):
         self.send_response(200)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(cuerpo)))

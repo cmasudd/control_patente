@@ -48,3 +48,16 @@ class PruebaPanel(unittest.TestCase):
             self.assertEqual(e["activo"], activo)
             self.assertNotIn("ultimo", e)
             self.assertEqual(self.consultar("/camara.jpg")[0], 200 if activo else 404)
+
+    def test_publico_solo_esquema(self):
+        from control_patente.panel_publico import Publico
+        self.server.RequestHandlerClass = Publico
+        datos = dict(t=time.time(), entra=1, sale=0, desde="12:00", fps=20,
+                     linea=[0, 0, 1, 1], vehiculos=[], patente="privada")
+        (self.dir / "mapa.json").write_text(json.dumps(datos))
+        (self.dir / "miniatura.jpg").write_bytes(b"imagen")
+        for ruta in ("/video.mjpg", "/camara.jpg", "/mapa.json", "/estado.json"):
+            self.assertEqual(self.consultar(ruta)[0], 404)
+        e = json.loads(self.consultar("/estado")[1])
+        self.assertTrue(e["activo"])
+        self.assertNotIn("patente", e)

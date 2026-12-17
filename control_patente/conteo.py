@@ -398,6 +398,8 @@ def main():
     cpu_inicio = time.process_time()
     t_fps, n_fps, fps = time.time(), 0, 0.0
 
+    proximo_mapa = 0.0
+
     def atender():
         if a.headless:
             return False
@@ -461,6 +463,21 @@ def main():
             n_fps += 1
             if time.time() - t_fps >= 2:
                 fps, n_fps, t_fps = n_fps / (time.time() - t_fps), 0, time.time()
+
+            if estado and not cam.es_archivo and time.monotonic() >= proximo_mapa:
+                proximo_mapa = time.monotonic() + 0.15
+                cajas = []
+                for v in seg.vehiculos:
+                    if v.t_ult == t:
+                        x, y, x2, y2 = v.caja
+                        cajas.append([round(float(x / w), 3), round(float(y / h), 3),
+                                      round(float((x2-x) / w), 3), round(float((y2-y) / h), 3),
+                                      v.clase, v.contado is not None])
+                try:
+                    estado.publicar_mapa(marcador, fps, linea, cajas)
+                except OSError as exc:
+                    log.warning("No se pudo escribir el mapa: %s", exc)
+                    proximo_mapa += 10
 
             toca_estado = estado is not None and estado.toca()
             if not a.headless or a.grabar or toca_estado:

@@ -60,6 +60,12 @@ class EscritorEstado:
         tmp.write_bytes(datos)
         os.replace(tmp, self.dir / nombre)  # el lector nunca ve un archivo a medias
 
+    def publicar_mapa(self, marcador, fps, linea, cajas):
+        mapa = dict(t=time.time(), entra=marcador["ENTRA"], sale=marcador["SALE"],
+                    desde=marcador["desde"].strftime("%H:%M:%S"), fps=round(fps, 1),
+                    linea=[*linea.p1, *linea.p2], vehiculos=cajas)
+        self._atomico("mapa.json", json.dumps(mapa).encode())
+
     def escribir(self, estado, cuadro=None):
         self.t_ult = time.time()
         estado = dict(estado, t=round(self.t_ult, 1), cada=self.cada, inicio=round(self.inicio))

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteo vehicular · Orange Pi</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:5vh 5vw;max-width:1060px;background:#0b131d;color:#f3f7fb;font:16px system-ui;font-variant-numeric:tabular-nums}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.04em;margin:6px 0}
+small,footer{font-size:14px;color:#acbdcf}small{letter-spacing:.08em}
+#status{color:#ffc481;background:#302921;border-radius:20px;padding:8px 14px;font-size:14px}
+#status.on{color:#62efbc;background:#12352f}
+section,main{display:grid;gap:14px;margin:24px 0;grid-template-columns:1fr 1fr}
+main{grid-template-columns:2fr 1fr}
+article,figure{margin:0;background:#132231;border:1px solid #26394a;border-radius:18px;padding:22px}
+b{display:block;font-size:clamp(32px,6vw,60px);letter-spacing:-.04em}
+#entra{color:#60e7bb}#sale{color:#ffbd81}figure{padding:0;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:#070e15;color:#a7bbcc}
+img{width:100%}aside{display:grid;gap:14px}aside b{font-size:32px;margin-top:6px}
+@media(max-width:680px){main{grid-template-columns:1fr}aside{grid-template-columns:1fr 1fr}article{padding:16px}section,main{margin:16px 0}}
+</style>
+<header><div><small>TRÁNSITO · ESQUEMA EN VIVO</small><h1>Conteo vehicular</h1></div>
+<span id="status" role="status">Conectando…</span></header>
+<section><article>↘ Entradas<b id="entra">—</b></article><article>↗ Salidas<b id="sale">—</b></article></section>
+<main><figure><canvas id="mapa" width="800" height="450" style="width:100%" aria-label="Esquema en vivo de los vehículos detectados"></canvas></figure>
+<aside><article>Detector · FPS<b id="fps">—</b></article><article>En el cuadro<b id="cantidad">—</b></article></aside></main>
+<footer><span id="desde"></span><span id="hora"></span></footer>
+<script>
+const el=id=>document.getElementById(id), mapa=el('mapa'), ctx=mapa.getContext('2d');
+function dibujar(e){
+ ctx.fillStyle='#0c1722';ctx.fillRect(0,0,800,450);
+ ctx.strokeStyle='#203243';ctx.lineWidth=1;
+ for(let x=0;x<800;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,450);ctx.stroke()}
+ for(let y=0;y<450;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(800,y);ctx.stroke()}
+ if(!e.activo || !e.linea)return;
+ const [a,b,c,d]=e.linea;
+ ctx.strokeStyle='#ffd38a';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(a*800,b*450);ctx.lineTo(c*800,d*450);ctx.stroke();
+ for(const [x,y,w,h,tipo,contado] of e.vehiculos){
+  const tono=contado?'#60e7bb':'#93c4ff';
+  ctx.fillStyle=tono+'33';ctx.strokeStyle=tono;ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(x*800,y*450,w*800,h*450,7);ctx.fill();ctx.stroke();
+  ctx.font='bold 18px system-ui';ctx.fillStyle=tono;
+  ctx.fillText(tipo,x*800,Math.max(20,y*450-6));
+ }
+}
+async function actualizar(){
+ let e={},estado='Sin conexión al panel';
+ try{
+  const r=await fetch('/estado',{signal:AbortSignal.timeout(4000)});
+  if(r.ok){e=await r.json();estado=e.activo?'● Cámara activa':'Sin cuadros recientes'}
+  else if(r.status===403) estado='Acceso restringido';
+ }catch{}
+ el('status').textContent=estado;el('status').classList.toggle('on',!!e.activo);
+ for(const k of ['entra','sale','fps'])el(k).textContent=e[k]??'—';
+ el('cantidad').textContent=e.vehiculos?.length??'—';
+ el('desde').textContent=e.desde?'Marcador desde '+e.desde+' UTC':'';
+ el('hora').textContent=e.t?'Último dato · '+new Date(e.t*1000).toLocaleString('es-CL'):'';
+ dibujar(e);
+ setTimeout(actualizar,document.hidden?5000:250);
+}
+actualizar();
+</script></html>
