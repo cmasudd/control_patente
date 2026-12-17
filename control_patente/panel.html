@@ -25,29 +25,119 @@ img{width:100%}aside{display:grid;gap:14px}aside b{font-size:32px;margin-top:6px
 <footer><span id="desde"></span><span id="hora"></span></footer>
 <script>
 const el=id=>document.getElementById(id), foto=el('foto');
-function mostrar(ok){foto.hidden=!ok;el('aviso').hidden=ok}
-function detener(){foto.removeAttribute('src');mostrar(false)}
-foto.onload=()=>mostrar(true);foto.onerror=detener;
-document.addEventListener('visibilitychange',()=>{if(document.hidden)detener()});
-let ultimo=null, cambio=0;
-async function actualizar(){
- let e={},estado='Sin conexión al panel';
+let canal, reintento, espera=500, ahorro=false, ultimoCuadro=0, url;
+function estado(texto,ok=false){
+ el('status').textContent=texto;
+ el('status').classList.toggle('on',ok);
+}
+function ocultar(){
+ foto.hidden=true;
+ el('aviso').hidden=false;
+ el('aviso').textContent='Esperando video…';
+}
+function detener(){
+ clearTimeout(reintento);
+ canal?.abort();
+ canal=null;
+ ocultar();
+}
+function iniciar(){
+ detener();
+ if(!document.hidden && navigator.onLine) transmitir();
+ else estado('Sin conexión');
+}
+
+// Cada parte MJPEG contiene Content-Length. El transporte puede dividir una
+// imagen o entregar varias juntas. Mostrar solo la última imagen completa.
+async function transmitir(){
+ const actual=canal=new AbortController();
+ const inicio=performance.now();
+ let limite, pendiente=new Uint8Array(), recibidos=0, subir=false;
+ const vigilar=ms=>{
+  clearTimeout(limite);
+  limite=setTimeout(()=>actual.abort(),ms);
+ };
  try{
-  const r=await fetch('/estado',{signal:AbortSignal.timeout(4000)});
-  if(r.ok){e=await r.json();estado=e.activo?'● Cámara activa':'Sin cuadros recientes'}
-  else if(r.status===403) estado='Acceso restringido';
- }catch{}
- el('status').textContent=estado;el('status').classList.toggle('on',!!e.activo);
- for(const k of ['entra','sale','fps'])el(k).textContent=e[k]??'—';
- el('cpu').textContent=e.cpu==null?'—':e.cpu+' °C';
- el('desde').textContent=e.desde?'Marcador desde '+e.desde+' UTC':'';
- el('hora').textContent=e.t?'Último dato · '+new Date(e.t*1000).toLocaleString('es-CL'):'';
- if(e.t!==ultimo)cambio=Date.now();
- if(e.activo && !document.hidden){
-  if(!foto.hasAttribute('src') || Date.now()-cambio>2300)foto.src='/video.mjpg?t='+Date.now();
- }else detener();
- ultimo=e.t;
- setTimeout(actualizar,1000);
+  vigilar(8000);
+  const modo=ahorro?'ahorro':'normal';
+  const r=await fetch('/video.mjpg?modo='+modo+'&t='+Date.now(),{
+   signal:actual.signal,cache:'no-store'
+  });
+  if(!r.ok || !r.headers.get('content-type')?.includes('multipart/'))throw Error('Sin video');
+  const lector=r.body.getReader(), decoder=new TextDecoder();
+  while(canal===actual){
+   const {done,value}=await lector.read();
+   if(done || canal!==actual)break;
+   const datos=new Uint8Array(pendiente.length+value.length);
+   datos.set(pendiente);datos.set(value,pendiente.length);
+   pendiente=datos;
+   let jpeg;
+   while(pendiente.length){
+    const cabecera=decoder.decode(pendiente.subarray(0,512));
+    const fin=cabecera.indexOf('\r\n\r\n');
+    if(fin<0){
+     if(pendiente.length>512)throw Error('Cabecera inválida');
+     break;
+    }
+    const n=Number(/content-length:\s*(\d+)/i.exec(cabecera.slice(0,fin))?.[1]);
+    if(!n || n>2000000)throw Error('Tamaño inválido');
+    const siguiente=fin+4+n;
+    if(pendiente.length<siguiente)break;
+    jpeg=pendiente.subarray(fin+4,siguiente);
+    pendiente=pendiente.subarray(siguiente);
+   }
+   if(!jpeg)continue;
+   const ahora=performance.now();
+   const lento=recibidos && ahora-ultimoCuadro>2500;
+   ultimoCuadro=ahora;
+   recibidos++;
+   vigilar(5000);
+   if(recibidos>=3)espera=500;
+   const previa=url;
+   url=URL.createObjectURL(new Blob([jpeg],{type:'image/jpeg'}));
+   foto.src=url;
+   if(previa)URL.revokeObjectURL(previa);
+   foto.hidden=false;
+   el('aviso').hidden=true;
+   estado(ahorro?'● En vivo · ahorro de datos':'● En vivo',true);
+   if(!ahorro && lento)break;
+   if(ahorro && ahora-inicio>45000 && recibidos>=65){subir=true;break}
+  }
+ }catch(error){
+  if(canal!==actual)return;
+ }finally{
+  clearTimeout(limite);
+  actual.abort();
+  if(canal===actual){
+   canal=null;
+   ahorro=!subir;
+   if(!subir){
+    estado('Reconectando video…');
+    ocultar();
+   }
+   reintento=setTimeout(iniciar,subir?0:espera);
+   if(!recibidos)espera=Math.min(8000,espera*2);
+  }
+ }
+}
+document.addEventListener('visibilitychange',iniciar);
+window.addEventListener('online',iniciar);
+window.addEventListener('offline',iniciar);
+window.addEventListener('pageshow',iniciar);
+async function actualizar(){
+ try{
+  const r=await fetch('/estado',{signal:AbortSignal.timeout(4000),cache:'no-store'});
+  if(!r.ok)throw Error('Estado no disponible');
+  const e=await r.json();
+  for(const k of ['entra','sale','fps'])el(k).textContent=e[k]??'—';
+  el('cpu').textContent=e.cpu==null?'—':e.cpu+' °C';
+  el('desde').textContent=e.desde?'Marcador desde '+e.desde+' UTC':'';
+  el('hora').textContent=e.t?'Último dato · '+new Date(e.t*1000).toLocaleString('es-CL'):'';
+  if(!e.activo)estado('Sin cuadros recientes');
+ }catch{
+  el('hora').textContent='Estadísticas sin actualizar';
+ }
+ setTimeout(actualizar,document.hidden?10000:1500);
 }
 actualizar();
 </script></html>

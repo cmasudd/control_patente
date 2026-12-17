@@ -28,6 +28,8 @@ class Publico(panel.Panel):
 
 class Directo(panel.Panel):
     """Solo la vista, el resumen filtrado y la transmisión en vivo."""
+    fps_max = 6
+
     def autorizado(self):
         return self.path.split("?", 1)[0] in {"/", "/estado", "/video.mjpg"}
 

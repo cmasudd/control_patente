@@ -3,6 +3,8 @@
 import json
 import os
 import time
+import socket
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -38,15 +40,22 @@ class Panel(BaseHTTPRequestHandler):
     def autorizado(self):
         return self.headers.get_all("Tailscale-User-Login") == [self.server.usuario]
 
+    fps_max = 12
+
     def video(self):
+        opciones = parse_qs(urlsplit(self.path).query)
+        fps = 2 if opciones.get("modo") == ["ahorro"] else self.fps_max
+        # Limitar la cola TCP evita acumular segundos de imágenes antiguas.
+        self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=cuadro")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
-        self.connection.settimeout(3)
+        self.connection.settimeout(6)
         anterior = aviso = 0
+        inicio = time.monotonic()
         foto = DIR / "miniatura.jpg"
         try:
             while True:
@@ -57,13 +66,16 @@ class Panel(BaseHTTPRequestHandler):
                 with foto.open("rb") as archivo:
                     marca = os.fstat(archivo.fileno()).st_mtime_ns
                     if time.time() - marca / 1e9 > 3:
+                        if ahora - inicio < 2 and not anterior:
+                            time.sleep(0.1)
+                            continue
                         break
                     if marca != anterior:
                         datos = archivo.read()
                         self.wfile.write(b"--cuadro\r\nContent-Type: image/jpeg\r\nContent-Length: "
                                          + str(len(datos)).encode() + b"\r\n\r\n" + datos + b"\r\n")
                         anterior = marca
-                time.sleep(0.04)
+                time.sleep(max(0.02, 1 / fps - (time.monotonic() - ahora)))
             self.wfile.write(b"--cuadro--\r\n")
         except OSError:
             return
@@ -97,9 +109,15 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+                         "default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(cuerpo)
+
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            pass  # el cliente cerró la pestaña o perdió la red
 
     def log_message(self, *args):
         pass

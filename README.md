@@ -222,3 +222,32 @@ systemctl --user status ts-panel panel-conteo publicar-panel
 
 Para retirar la publicación, detener primero `publicar-panel` y ejecutar
 `~/.local/bin/tailscale --socket="$XDG_RUNTIME_DIR/ts-panel.sock" serve --http=8080 off`.
+
+### Transmisión por Remote.It
+
+El servicio de usuario `scripts/systemd/panel-remoto.service` escucha en
+`127.0.0.1:8767`. El modo predeterminado solo sirve el esquema y el marcador.
+Para compartir video real sin contraseña, definir `Environment=VIDEO_PUBLICO=1`
+en la sección `[Service]` de un archivo local de configuración adicional de systemd.
+Con una URL pública de Remote.It cualquier persona con el enlace puede ver y grabar el
+directo. El servicio no ofrece el historial, las capturas de disco ni la base de datos.
+
+El navegador comprueba el flujo de video independientemente de las estadísticas.
+Si no llega un cuadro completo durante 5 segundos, cancela esa transmisión y vuelve
+a conectarse. El límite inicial es de 8 segundos. Tras un corte baja de 6 a 2 FPS
+y vuelve a probar la velocidad normal después de 45 segundos con al menos 65 cuadros.
+Sin conexión, los reintentos se espacian hasta 8 segundos. Al volver a una pestaña
+oculta, el navegador abre una transmisión nueva. Estos límites no modifican los FPS de YOLO.
+
+Para instalar el servicio en una cuenta con el repositorio en `~/repos/control_patente`:
+
+```bash
+mkdir -p ~/.config/systemd/user
+install -m 644 scripts/systemd/panel-remoto.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now panel-remoto.service
+```
+
+El panel se inicia al abrir sesión y se reinicia ante fallos. El lanzador
+`scripts/autoinicio_conteo.sh` espera la webcam y reintenta si el contador falla.
+Cerrar la interfaz con el botón, Esc o q detiene el conteo voluntariamente.

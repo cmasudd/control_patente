@@ -1,0 +1,11 @@
+[Unit]
+Description=Panel de conteo de solo lectura para Remote.It
+[Service]
+WorkingDirectory=%h/repos/control_patente
+ExecStart=/usr/bin/python3 -m control_patente.panel_publico
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+[Install]
+WantedBy=default.target

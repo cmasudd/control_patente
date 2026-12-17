@@ -75,3 +75,23 @@ class PruebaPanel(unittest.TestCase):
             self.assertEqual(self.consultar(ruta)[0], 403)
         with patch.object(Directo, "video", lambda s: s.responder("video/test", b"ok")):
             self.assertEqual(self.consultar("/video.mjpg?t=1"), (200, b"ok"))
+
+    def test_flujo_ahorro_sin_credenciales(self):
+        from control_patente.panel_publico import Directo
+        self.server.RequestHandlerClass = Directo
+        (self.dir / "estado.json").write_text(json.dumps(dict(
+            t=time.time(), cada=5, entra=1, sale=0, desde="12:00", fps=20)))
+        (self.dir / "miniatura.jpg").write_bytes(b"jpeg")
+        conexion = HTTPConnection(*self.server.server_address, timeout=3)
+        try:
+            conexion.request("GET", "/video.mjpg?modo=ahorro")
+            r = conexion.getresponse()
+            self.assertEqual(r.status, 200)
+            self.assertIn("multipart/x-mixed-replace", r.getheader("Content-Type"))
+            self.assertEqual(r.readline(), b"--cuadro\r\n")
+            self.assertEqual(r.readline(), b"Content-Type: image/jpeg\r\n")
+            self.assertEqual(r.readline(), b"Content-Length: 4\r\n")
+            self.assertEqual(r.read(6), b"\r\njpeg")
+            self.assertTrue((self.dir / "demanda-video").exists())
+        finally:
+            conexion.close()
