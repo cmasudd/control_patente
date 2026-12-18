@@ -3,6 +3,7 @@
 ## [Sin publicar]
 
 ### Añadido
+- `control_patente/nube.py` y el servicio `nube-conteo`: suben a Firebase Realtime Database los totales diarios por tipo de vehículo (sin patentes ni video), con reglas de acceso en `docs/firebase/reglas.json`.
 - Conteo separado por tipo de vehículo (auto, moto, bus, camión) en el marcador de la pantalla, los paneles web privado y público, el resumen remoto (`estado`), el log, las métricas y `exportar --resumen`.
 - El escritorio no se oscurece ni se apaga mientras el conteo está abierto (repite `xset -dpms` cada 30 s y lo devuelve al cerrar).
 - `control_patente/video.py`: webcam/RTSP/archivo → movimiento → detector+OCR → seguimiento → votación → cruce de línea (ENTRA/SALE) o modo alternado → SQLite + recortes.

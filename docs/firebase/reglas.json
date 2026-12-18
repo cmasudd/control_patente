@@ -1,0 +1,15 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "conteos": {
+      ".read": "auth != null",
+      "$equipo": {
+        ".write": "auth != null && auth.uid === 'UID_DE_LA_ORANGE_PI'",
+        "$fecha": {
+          ".validate": "$fecha.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.hasChildren(['total', 'actualizado'])"
+        }
+      }
+    }
+  }
+}

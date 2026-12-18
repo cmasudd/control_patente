@@ -228,6 +228,30 @@ systemctl --user status ts-panel panel-conteo publicar-panel
 Para retirar la publicación, detener primero `publicar-panel` y ejecutar
 `~/.local/bin/tailscale --socket="$XDG_RUNTIME_DIR/ts-panel.sock" serve --http=8080 off`.
 
+### Totales diarios en Firebase
+
+`python -m control_patente.nube` sube a Firebase Realtime Database **solo los totales de cada día por tipo de vehículo** (autos, motos, buses, camiones; entran y salen). No sube patentes, capturas ni video. Cada minuto recalcula los días desde la base local y escribe el día completo, así que un corte de internet no pierde ni duplica datos.
+
+```
+conteos/camara01/2026-12-18 = {auto: {entra, sale}, moto: {…}, bus: {…}, camion: {…}, total: {…}, actualizado}
+```
+
+Configuración, una sola vez, en la consola de Firebase:
+
+1. **Authentication → Método de acceso:** activar *Correo electrónico/contraseña*. En **Usuarios → Agregar usuario**, crear uno para la Orange Pi y copiar su **UID**.
+2. **Realtime Database → Reglas:** pegar [docs/firebase/reglas.json](docs/firebase/reglas.json), cambiar `UID_DE_LA_ORANGE_PI` por ese UID y publicar. Así solo la Orange Pi puede escribir y nadie de fuera puede leer. La consola de Firebase sigue mostrando los datos.
+3. En la Orange Pi: copiar [docs/firebase/firebase.env.ejemplo](docs/firebase/firebase.env.ejemplo) a `~/.config/control_patente/firebase.env` (`chmod 600`) y completar el correo y la contraseña. Ese archivo no va al repositorio.
+
+```bash
+.venv/bin/python -m control_patente.nube --ver                                     # qué subiría, sin conectarse
+set -a; . ~/.config/control_patente/firebase.env; set +a
+.venv/bin/python -m control_patente.nube --una-vez                                 # prueba de envío
+install -m 644 scripts/systemd/nube-conteo.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now nube-conteo        # cada minuto, al encender
+```
+
+Los datos se ven en la consola de Firebase, en **Realtime Database → Datos → conteos**.
+
 ### Transmisión por Remote.It
 
 El servicio de usuario `scripts/systemd/panel-remoto.service` escucha en
