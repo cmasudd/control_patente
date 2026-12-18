@@ -15,6 +15,7 @@ import os
 import pathlib
 import sqlite3
 
+TIPOS = ("auto", "moto", "bus", "camion")
 COLUMNAS = ["fecha", "hora", "direccion", "clase", "vehiculo_id", "patente", "captura"]
 
 
@@ -56,9 +57,10 @@ def csv_del_dia(db, carpeta, fecha=None):
 
 def resumen(db, desde=None, hasta=None):
     dias = {}
-    for fecha, _, direccion, *_ in _filas(db, desde, hasta):
-        d = dias.setdefault(fecha, {"ENTRA": 0, "SALE": 0})
+    for fecha, _, direccion, clase, *_ in _filas(db, desde, hasta):
+        d = dias.setdefault(fecha, {"ENTRA": 0, "SALE": 0, "clases": {c: [0, 0] for c in TIPOS}})
         d[direccion] = d.get(direccion, 0) + 1
+        d["clases"].setdefault(clase or "?", [0, 0])[0 if direccion == "ENTRA" else 1] += 1
     return dias
 
 
@@ -74,9 +76,10 @@ def main():
         ap.error(f"no existe {a.db}")
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     if a.resumen:
-        print(f"{'fecha':<12}{'entran':>8}{'salen':>8}")
+        print(f"{'fecha':<12}{'entran':>8}{'salen':>8}" + "".join(f"{c:>10}" for c in TIPOS) + "   (tipo: entran/salen)")
         for fecha, d in sorted(resumen(db, a.desde, a.hasta).items()):
-            print(f"{fecha:<12}{d['ENTRA']:>8}{d['SALE']:>8}")
+            print(f"{fecha:<12}{d['ENTRA']:>8}{d['SALE']:>8}"
+                  + "".join(f"{f'{e}/{s}':>10}" for e, s in d["clases"].values()))
     else:
         n = escribir_csv(db, a.salida, a.desde, a.hasta)
         print(f"{n} conteos -> {a.salida}")

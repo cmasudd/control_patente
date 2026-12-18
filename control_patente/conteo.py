@@ -28,6 +28,7 @@ import logging
 import pathlib
 import queue
 import sqlite3
+import subprocess
 import threading
 import time
 
@@ -137,6 +138,25 @@ class Seguidor:
 
 
 # --------------------------------------------------------------------------- base de datos
+ORDEN_CLASES = ("auto", "moto", "bus", "camion")
+NOMBRE_CLASE = {"auto": "Autos", "moto": "Motos", "bus": "Buses", "camion": "Camiones"}
+
+
+def clases_en_cero():
+    """Marcador por tipo de vehículo: {clase: [entran, salen]}."""
+    return {c: [0, 0] for c in ORDEN_CLASES}
+
+
+def sumar_clase(clases, clase, direccion, cantidad=1):
+    fila = clases.setdefault(clase or "?", [0, 0])
+    fila[0 if direccion == "ENTRA" else 1] += cantidad
+
+
+def texto_clases(clases):
+    """'autos 3/1, motos 0/0, ...' (entran/salen) para el log."""
+    return ", ".join(f"{NOMBRE_CLASE.get(c, c).lower()} {e}/{s}" for c, (e, s) in clases.items())
+
+
 class RegistroConteo:
     def __init__(self, ruta, carpeta_csv=""):
         self.db = sqlite3.connect(ruta, check_same_thread=False)
@@ -267,6 +287,19 @@ def monitores():
     return tuple(sorted(e.parent.name for e in estados if e.read_text().strip() == "connected"))
 
 
+def pantalla_encendida(si):
+    """Mientras el conteo está abierto, que el escritorio no se oscurezca ni se apague.
+
+    El administrador de energía de XFCE puede volver a activar DPMS (p. ej. tras reiniciar la sesión
+    gráfica al enchufar un HDMI), por eso se repite cada 30 s. Al cerrar se devuelve el ahorro normal."""
+    ordenes = ["s", "off", "s", "noblank", "-dpms", "s", "reset"] if si else ["+dpms"]
+    try:
+        subprocess.run(["xset", *ordenes], timeout=5, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass  # sin X o sin xset: no es motivo para detener el conteo
+
+
 # --------------------------------------------------------------------------- principal
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -336,14 +369,15 @@ def main():
         lector.start()
     seg = Seguidor()
     hoy_e, hoy_s = reg.totales_hoy()
-    marcador = {"ENTRA": 0, "SALE": 0, "desde": dt.datetime.now()}  # lo que se muestra; parte en 0
-    sesion = {"ENTRA": 0, "SALE": 0}
+    marcador = {"ENTRA": 0, "SALE": 0, "desde": dt.datetime.now(), "clases": clases_en_cero()}  # parte en 0
+    sesion = {"ENTRA": 0, "SALE": 0, "clases": clases_en_cero()}
     reinicio = reg.db.execute("SELECT ts FROM reinicios ORDER BY id DESC LIMIT 1").fetchone() if a.reanudar_marcador else None
     if reinicio:
         marcador["desde"] = dt.datetime.fromisoformat(reinicio[0])
-        for sentido, cantidad in reg.db.execute(
-                "SELECT direccion, COUNT(*) FROM conteos WHERE ts >= ? GROUP BY direccion", reinicio):
-            marcador[sentido] = cantidad
+        for sentido, clase, cantidad in reg.db.execute(
+                "SELECT direccion, clase, COUNT(*) FROM conteos WHERE ts >= ? GROUP BY direccion, clase", reinicio):
+            marcador[sentido] += cantidad
+            sumar_clase(marcador["clases"], clase, sentido, cantidad)
     else:
         reg.marcar_reinicio("inicio")
     estado = EscritorEstado(a.estado, a.estado_cada, a.ancho_miniatura) if a.estado else None
@@ -353,7 +387,7 @@ def main():
 
     VENTANA = "Conteo de vehiculos"
     ui = {"botones": {}, "cerrar": False, "arrastre": None, "cambio": False, "tam": (1, 1), "reiniciar": False,
-          "monitores": None, "t_pantalla": 0.0}
+          "monitores": None, "t_pantalla": 0.0, "t_despierta": 0.0}
     if not a.headless:
         cv2.namedWindow(VENTANA, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO | cv2.WINDOW_GUI_NORMAL)
         cv2.resizeWindow(VENTANA, 1280, 720)
@@ -422,7 +456,7 @@ def main():
             t = n / cam.fps_fuente if cam.es_archivo else time.monotonic()
             if ui["reiniciar"]:
                 ui["reiniciar"] = False
-                marcador.update(ENTRA=0, SALE=0, desde=dt.datetime.now())
+                marcador.update(ENTRA=0, SALE=0, desde=dt.datetime.now(), clases=clases_en_cero())
                 reg.marcar_reinicio("boton")
                 log.info("Contador reiniciado")
             if ui["cambio"]:
@@ -447,10 +481,12 @@ def main():
                 if d and (not a.solo_autos or v.clase == "auto"):
                     v.contado = reg.contar(v, d)
                     sesion[d] += 1
+                    sumar_clase(sesion["clases"], v.clase, d)
                     marcador[d] += 1
+                    sumar_clase(marcador["clases"], v.clase, d)
                     ultimo = {"fila": v.contado, "dir": d, "clase": v.clase, "hora": f"{dt.datetime.now():%H:%M:%S}"}
-                    log.info("%-5s %-6s #%d  (marcador: %d entran, %d salen)", d, v.clase, v.id,
-                             marcador["ENTRA"], marcador["SALE"])
+                    log.info("%-5s %-6s #%d  (marcador: %d entran, %d salen | %s)", d, v.clase, v.id,
+                             marcador["ENTRA"], marcador["SALE"], texto_clases(marcador["clases"]))
                 if lector:  # guardar el recorte más grande que no toque los bordes
                     x1, y1, x2, y2 = map(int, v.caja)
                     area = (x2 - x1) * (y2 - y1)
@@ -494,19 +530,26 @@ def main():
                     if len(pts) > 1:
                         cv2.polylines(vis, [pts], False, color, 2)
                 me, ms = marcador["ENTRA"], marcador["SALE"]
-                cv2.rectangle(vis, (0, 0), (430, 130), (0, 0, 0), -1)
+                cv2.rectangle(vis, (0, 0), (430, 130 + 24 * ((len(marcador["clases"]) + 1) // 2)), (0, 0, 0), -1)
                 cv2.putText(vis, f"ENTRAN: {me}", (10, 35), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
                 cv2.putText(vis, f"SALEN:  {ms}", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 140, 255), 2)
                 cv2.putText(vis, f"balance {me - ms:+d}   {fps:.1f} FPS", (10, 98),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
                 cv2.putText(vis, f"desde {marcador['desde']:%H:%M:%S}   {nombre_modelo}", (10, 120),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
+                for i, (clase, (ce, cs)) in enumerate(marcador["clases"].items()):
+                    x, y = 10 + 215 * (i % 2), 148 + 24 * (i // 2)  # dos tipos por fila: entran (verde) salen (naranjo)
+                    cv2.putText(vis, NOMBRE_CLASE.get(clase, clase), (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
+                                (255, 255, 255), 1)
+                    cv2.putText(vis, str(ce), (x + 100, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                    cv2.putText(vis, str(cs), (x + 150, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 140, 255), 2)
                 if toca_estado:
                     if ultimo and reg.ultima_patente[0] == ultimo["fila"]:
                         ultimo["patente"] = reg.ultima_patente[1]
                     try:
                         estado.escribir({"entra": me, "sale": ms, "fps": round(fps, 1),
-                                         "desde": f"{marcador['desde']:%H:%M:%S}", "ultimo": ultimo}, vis)
+                                         "desde": f"{marcador['desde']:%H:%M:%S}", "ultimo": ultimo,
+                                         "clases": marcador["clases"]}, vis)
                     except OSError as e:
                         log.warning("No se pudo escribir el estado remoto: %s", e)
                         estado.t_ult = time.time()
@@ -526,6 +569,9 @@ def main():
                     cv2.putText(vis, "Arrastra con el mouse para dibujar la linea de conteo", (10, h - 12),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
                     cv2.imshow(VENTANA, vis)
+                    if time.time() - ui["t_despierta"] >= 30:
+                        ui["t_despierta"] = time.time()
+                        pantalla_encendida(True)
                     if not a.ventana and time.time() - ui["t_pantalla"] >= 2:
                         # pantalla completa siempre; se vuelve a aplicar si se conecta o desconecta un monitor
                         ui["t_pantalla"] = time.time()
@@ -550,7 +596,9 @@ def main():
             grabador.release()
         if not a.headless:
             cv2.destroyAllWindows()
-        log.info("Terminado. Esta sesión: %d entran, %d salen.", sesion["ENTRA"], sesion["SALE"])
+            pantalla_encendida(False)
+        log.info("Terminado. Esta sesión: %d entran, %d salen (%s).", sesion["ENTRA"], sesion["SALE"],
+                 texto_clases(sesion["clases"]))
         if a.metricas and tiempos:
             duracion = time.perf_counter() - inicio
             p50, p95 = np.percentile(tiempos[5:] or tiempos, [50, 95])
@@ -560,7 +608,7 @@ def main():
                            cpu_ms_cuadro=round(1000 * (time.process_time() - cpu_inicio) / len(tiempos), 2),
                            fps_total=round(len(tiempos) / duracion, 2),
                            detector_ms_p50=round(float(p50), 2), detector_ms_p95=round(float(p95), 2),
-                           entra=sesion["ENTRA"], sale=sesion["SALE"],
+                           entra=sesion["ENTRA"], sale=sesion["SALE"], por_tipo=sesion["clases"],
                            fotos=lector.fotos if a.capturas else None,
                            lado_patente=a.lado_patente if a.patentes else None,
                            patentes_aceptadas=lector.leidas if a.patentes else None,

@@ -28,7 +28,7 @@ def resumen():
     try:
         e = json.loads((DIR / "estado.json").read_text())
         edad = time.time() - e["t"]
-        datos.update(t=e["t"], entra=e["entra"], sale=e["sale"], desde=e["desde"])
+        datos.update(t=e["t"], entra=e["entra"], sale=e["sale"], desde=e["desde"], clases=e.get("clases", {}))
         if 0 <= edad <= 3 * e["cada"]:
             datos.update(activo=True, fps=e["fps"])
     except (OSError, ValueError, TypeError, KeyError):

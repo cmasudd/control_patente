@@ -106,6 +106,10 @@ sudo reboot                               # al volver, el conteo se abre solo co
 scripts/instalar_autoinicio.sh --quitar   # para desactivarlo
 ```
 
+Mientras la ventana del conteo está abierta, el escritorio no se oscurece ni se apaga: cada 30 s el programa desactiva el protector de pantalla y DPMS (`xset`), porque el administrador de energía de XFCE puede volver a activarlos. Al cerrar el programa vuelve el ahorro de energía normal.
+
+**Separación por tipo de vehículo.** El marcador de la pantalla, el panel web (privado y público), el resumen por SSH (`a12/9 m1/0 b0/0 c2/1` = autos, motos, buses y camiones que entran/salen), el log y `python -m control_patente.exportar --resumen` muestran los conteos de autos, motos, buses y camiones por separado. Cada conteo guarda su tipo en la columna `clase` de la base de datos y del CSV.
+
 - `scripts/autoinicio_conteo.sh` espera la webcam, evita que la pantalla se apague y lanza `scripts/iniciar_conteo.sh` (webcam 0, YOLO26n en NPU, fotos y OCR diferido). Para volver al detector anterior usa `scripts/iniciar_conteo.sh --modelo /opt/yolov5/model/yolov5.nb`. Para leer durante la sesión usa `scripts/iniciar_conteo.sh --patentes`.
 - Si el programa se cae, se vuelve a abrir a los 5 s. Si se cierra con **CERRAR**, `q` o `Esc`, queda cerrado hasta el próximo reinicio (o hasta abrirlo con el ícono del escritorio).
 - En HDMI se abre en una ventana para poder usar el escritorio. En el LCD se mantiene la pantalla completa. Si faltan cuadros durante 6 s, el conteo se cierra con error y el autoinicio espera la webcam para reintentar.
@@ -199,7 +203,8 @@ Detalle en [NOTICE.md](NOTICE.md) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES
 
 ### Panel privado de conteo
 
-El panel muestra el marcador desde su último reinicio, la temperatura máxima de los sensores
+El panel muestra el marcador desde su último reinicio, separado por tipo de vehículo
+(autos, motos, buses y camiones: ↘ entran / ↗ salen), la temperatura máxima de los sensores
 de CPU, los FPS del detector y video MJPEG de hasta 12 FPS. Consulta los datos cada segundo.
 El navegador pausa el video al ocultar la pestaña. Tras tres intervalos
 sin cuadros, oculta la imagen y los FPS. La hora del último dato usa la zona del navegador.

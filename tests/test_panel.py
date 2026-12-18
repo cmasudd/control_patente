@@ -42,18 +42,20 @@ class PruebaPanel(unittest.TestCase):
         (self.dir / "miniatura.jpg").write_bytes(b"imagen")
         for edad, activo in [(0, True), (20, False)]:
             datos = dict(t=time.time()-edad, cada=5, entra=4, sale=2, fps=18,
-                         desde="12:00", ultimo={"patente": "privada"})
+                         desde="12:00", ultimo={"patente": "privada"},
+                         clases={"auto": [3, 2], "moto": [1, 0], "bus": [0, 0], "camion": [0, 0]})
             (self.dir / "estado.json").write_text(json.dumps(datos))
             e = json.loads(self.consultar("/estado")[1])
             self.assertEqual(e["activo"], activo)
             self.assertNotIn("ultimo", e)
+            self.assertEqual(e["clases"]["auto"], [3, 2])
             self.assertEqual(self.consultar("/camara.jpg")[0], 200 if activo else 404)
 
     def test_publico_solo_esquema(self):
         from control_patente.panel_publico import Publico
         self.server.RequestHandlerClass = Publico
         datos = dict(t=time.time(), entra=1, sale=0, desde="12:00", fps=20,
-                     linea=[0, 0, 1, 1], vehiculos=[], patente="privada")
+                     linea=[0, 0, 1, 1], vehiculos=[], patente="privada", clases={"camion": [1, 0]})
         (self.dir / "mapa.json").write_text(json.dumps(datos))
         (self.dir / "miniatura.jpg").write_bytes(b"imagen")
         for ruta in ("/video.mjpg", "/camara.jpg", "/mapa.json", "/estado.json"):
@@ -61,6 +63,7 @@ class PruebaPanel(unittest.TestCase):
         e = json.loads(self.consultar("/estado")[1])
         self.assertTrue(e["activo"])
         self.assertNotIn("patente", e)
+        self.assertEqual(e["clases"], {"camion": [1, 0]})
 
     def test_directo_publico(self):
         from control_patente.panel_publico import Directo

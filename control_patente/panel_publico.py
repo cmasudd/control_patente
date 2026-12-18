@@ -18,7 +18,7 @@ class Publico(panel.Panel):
         datos = {"activo": False}
         try:
             mapa = json.loads((panel.DIR / "mapa.json").read_bytes())
-            datos.update({k: mapa[k] for k in ("entra", "sale", "desde", "t")})
+            datos.update({k: mapa[k] for k in ("entra", "sale", "desde", "t")}, clases=mapa.get("clases", {}))
             if 0 <= time.time() - mapa["t"] < 3:
                 datos.update(activo=True, fps=mapa["fps"], linea=mapa["linea"], vehiculos=mapa["vehiculos"])
         except (OSError, ValueError, KeyError, TypeError):

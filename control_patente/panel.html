@@ -15,11 +15,13 @@ article,figure{margin:0;background:#132231;border:1px solid #26394a;border-radiu
 b{display:block;font-size:clamp(32px,6vw,60px);letter-spacing:-.04em}
 #entra{color:#60e7bb}#sale{color:#ffbd81}figure{padding:0;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:#070e15;color:#a7bbcc}
 img{width:100%}aside{display:grid;gap:14px}aside b{font-size:32px;margin-top:6px}
-@media(max-width:680px){main{grid-template-columns:1fr}aside{grid-template-columns:1fr 1fr}article{padding:16px}section,main{margin:16px 0}}
+.tipos{grid-template-columns:repeat(4,1fr)}.tipos article{padding:16px 18px}.tipos p{margin:8px 0 0;display:flex;gap:16px;flex-wrap:wrap;font-size:clamp(20px,3vw,30px);font-weight:700;letter-spacing:-.02em}.e{color:#60e7bb}.s{color:#ffbd81}
+@media(max-width:680px){.tipos{grid-template-columns:1fr 1fr}main{grid-template-columns:1fr}aside{grid-template-columns:1fr 1fr}article{padding:16px}section,main{margin:16px 0}}
 </style>
 <header><div><small>ORANGE PI · CÁMARA 01</small><h1>Conteo vehicular</h1></div>
 <span id="status" role="status">Conectando…</span></header>
 <section><article>↘ Entradas<b id="entra">—</b></article><article>↗ Salidas<b id="sale">—</b></article></section>
+<section class="tipos" aria-label="Por tipo de vehículo"><article>Autos<p><span class="e" id="auto-e" title="Entradas">↘ —</span><span class="s" id="auto-s" title="Salidas">↗ —</span></p></article><article>Motos<p><span class="e" id="moto-e" title="Entradas">↘ —</span><span class="s" id="moto-s" title="Salidas">↗ —</span></p></article><article>Buses<p><span class="e" id="bus-e" title="Entradas">↘ —</span><span class="s" id="bus-s" title="Salidas">↗ —</span></p></article><article>Camiones<p><span class="e" id="camion-e" title="Entradas">↘ —</span><span class="s" id="camion-s" title="Salidas">↗ —</span></p></article></section>
 <main><figure><img hidden alt="Video del conteo" id="foto"><span id="aviso">Esperando imagen</span></figure>
 <aside><article>Detector · FPS<b id="fps">—</b></article><article>CPU<b id="cpu">—</b></article></aside></main>
 <footer><span id="desde"></span><span id="hora"></span></footer>
@@ -124,12 +126,20 @@ document.addEventListener('visibilitychange',iniciar);
 window.addEventListener('online',iniciar);
 window.addEventListener('offline',iniciar);
 window.addEventListener('pageshow',iniciar);
+function tipos(c){
+ for(const t of ['auto','moto','bus','camion']){
+  const n=c?.[t];
+  el(t+'-e').textContent='↘ '+(n?.[0]??'—');
+  el(t+'-s').textContent='↗ '+(n?.[1]??'—');
+ }
+}
 async function actualizar(){
  try{
   const r=await fetch('/estado',{signal:AbortSignal.timeout(4000),cache:'no-store'});
   if(!r.ok)throw Error('Estado no disponible');
   const e=await r.json();
   for(const k of ['entra','sale','fps'])el(k).textContent=e[k]??'—';
+  tipos(e.clases);
   el('cpu').textContent=e.cpu==null?'—':e.cpu+' °C';
   el('desde').textContent=e.desde?'Marcador desde '+e.desde+' UTC':'';
   el('hora').textContent=e.t?'Último dato · '+new Date(e.t*1000).toLocaleString('es-CL'):'';

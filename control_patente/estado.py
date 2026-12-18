@@ -63,7 +63,7 @@ class EscritorEstado:
     def publicar_mapa(self, marcador, fps, linea, cajas):
         mapa = dict(t=time.time(), entra=marcador["ENTRA"], sale=marcador["SALE"],
                     desde=marcador["desde"].strftime("%H:%M:%S"), fps=round(fps, 1),
-                    linea=[*linea.p1, *linea.p2], vehiculos=cajas)
+                    linea=[*linea.p1, *linea.p2], vehiculos=cajas, clases=marcador.get("clases", {}))
         self._atomico("mapa.json", json.dumps(mapa).encode())
 
     def escribir(self, estado, cuadro=None):
@@ -83,6 +83,8 @@ def linea(e, ahora=None):
     ahora = ahora or time.time()
     hora = time.strftime("%H:%M:%S", time.localtime(e["t"]))
     txt = f"{hora} E{e['entra']} S{e['sale']} {e['entra'] - e['sale']:+d} {e['fps']:.1f}fps"
+    if e.get("clases"):  # p. ej. "a12/9 m1/0 b0/0 c2/1": inicial del tipo, entran/salen
+        txt += " " + " ".join(f"{c[0]}{n[0]}/{n[1]}" for c, n in e["clases"].items())
     if e.get("ultimo"):
         u = e["ultimo"]
         txt += f" | {u['dir']} {u['clase']} {u['hora']}"
