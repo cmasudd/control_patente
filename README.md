@@ -239,7 +239,7 @@ conteos/camara1/2026-12-18 = {auto: {entra, sale}, moto: {…}, bus: {…}, cami
 Configuración, una sola vez, en la consola de Firebase:
 
 1. **Authentication → Método de acceso:** activar *Correo electrónico/contraseña*. En **Usuarios → Agregar usuario**, crear uno para la Orange Pi y copiar su **UID**.
-2. **Realtime Database → Reglas:** pegar [docs/firebase/reglas.json](docs/firebase/reglas.json), cambiar `UID_DE_LA_ORANGE_PI` por ese UID y publicar. Así solo la Orange Pi puede escribir y nadie de fuera puede leer. La consola de Firebase sigue mostrando los datos.
+2. **Reglas:** con la línea de comandos (`npm install -g --prefix ~/.local firebase-tools`, luego `firebase login --no-localhost`), publicar las reglas del repositorio con `firebase deploy --only database` (usa `firebase.json`, `.firebaserc` y `database.rules.json`). O bien, a mano en **Realtime Database → Reglas:** pegar [docs/firebase/reglas.json](docs/firebase/reglas.json), cambiar `UID_DE_LA_ORANGE_PI` por ese UID y publicar. Así solo la Orange Pi puede escribir y nadie de fuera puede leer. La consola de Firebase sigue mostrando los datos.
 3. En la Orange Pi: copiar [docs/firebase/firebase.env.ejemplo](docs/firebase/firebase.env.ejemplo) a `~/.config/control_patente/firebase.env` (`chmod 600`) y completar el correo y la contraseña. Ese archivo no va al repositorio.
 
 ```bash

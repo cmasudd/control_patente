@@ -10,3 +10,6 @@ pruebas/
 data/NPU Sample Program/
 data/video_calle/
 config_linea.json
+.firebase/
+firebase-debug.log
+database-debug.log
