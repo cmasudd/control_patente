@@ -16,7 +16,7 @@ Configuración (variables de entorno, p. ej. ~/.config/control_patente/firebase.
     FIREBASE_DB_URL     https://<proyecto>-default-rtdb.firebaseio.com
     FIREBASE_EMAIL      usuario de la Orange Pi en Authentication (correo/contraseña)
     FIREBASE_PASSWORD
-    CONTEO_EQUIPO       nombre de este punto de conteo (p. ej. camara01)
+    CONTEO_EQUIPO       nombre de este punto de conteo (p. ej. camara1)
     CONTEO_DESDE        solo subir conteos desde esta fecha/hora (AAAA-MM-DD o AAAA-MM-DDTHH:MM)
 
 Uso:
@@ -109,7 +109,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 
     desde = os.environ.get("CONTEO_DESDE", "")
-    equipo = os.environ.get("CONTEO_EQUIPO", "camara01")
+    equipo = os.environ.get("CONTEO_EQUIPO", "camara1")
     if not all(c.isalnum() or c in "-_" for c in equipo):
         raise SystemExit("CONTEO_EQUIPO solo puede tener letras, números, '-' y '_'")
     db = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True, timeout=10)

@@ -233,7 +233,7 @@ Para retirar la publicación, detener primero `publicar-panel` y ejecutar
 `python -m control_patente.nube` sube a Firebase Realtime Database **solo los totales de cada día por tipo de vehículo** (autos, motos, buses, camiones; entran y salen). No sube patentes, capturas ni video. Cada minuto recalcula los días desde la base local y escribe el día completo, así que un corte de internet no pierde ni duplica datos.
 
 ```
-conteos/camara01/2026-12-18 = {auto: {entra, sale}, moto: {…}, bus: {…}, camion: {…}, total: {…}, actualizado}
+conteos/camara1/2026-12-18 = {auto: {entra, sale}, moto: {…}, bus: {…}, camion: {…}, total: {…}, actualizado}
 ```
 
 Configuración, una sola vez, en la consola de Firebase:

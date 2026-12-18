@@ -38,12 +38,12 @@ class PruebaNube(unittest.TestCase):
     def test_solo_sube_cambios(self):
         db = base([("2026-12-18T09:00:00", "ENTRA", "auto")])
         f, enviado = NubeFalsa(), {}
-        self.assertEqual(nube.sincronizar(db, f, "camara01", "", enviado), 1)
-        self.assertEqual(f.puestos[0][0], "conteos/camara01/2026-12-18")
+        self.assertEqual(nube.sincronizar(db, f, "camara1", "", enviado), 1)
+        self.assertEqual(f.puestos[0][0], "conteos/camara1/2026-12-18")
         self.assertIn("actualizado", f.puestos[0][1])
-        self.assertEqual(nube.sincronizar(db, f, "camara01", "", enviado), 0)
+        self.assertEqual(nube.sincronizar(db, f, "camara1", "", enviado), 0)
         db.execute("INSERT INTO conteos (ts, direccion, clase) VALUES ('2026-12-18T10:00:00','SALE','bus')")
-        self.assertEqual(nube.sincronizar(db, f, "camara01", "", enviado), 1)
+        self.assertEqual(nube.sincronizar(db, f, "camara1", "", enviado), 1)
         self.assertEqual(f.puestos[-1][1]["bus"], {"entra": 0, "sale": 1})
 
 
