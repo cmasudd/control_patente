@@ -259,6 +259,7 @@ Los datos se ven en la consola de Firebase, en **Realtime Database → Datos →
 - **Roles:** *lector* ve los datos; *administrador* además agrega usuarios, cambia roles, activa o desactiva cuentas y envía correos de cambio de contraseña. La cuenta principal (UID en `database.rules.json`) siempre es administradora.
 - **Permisos:** los aplican las reglas de `database.rules.json`, no la página. Sin sesión no se lee nada; una cuenta desactivada pierde el acceso al instante; solo la Orange Pi escribe en `conteos/`.
 - Desactivar no borra la cuenta de Authentication: para eso, eliminarla en la consola de Firebase.
+- **Descargar y borrar (administradores):** en la vista de datos se elige cámara (o todas) y un rango de días para bajar un CSV (`;`, abre en Excel) o todo el histórico, o para borrar esos días. Al borrar, la página deja una marca en `borrados/<cámara>/<día>` con la hora; la Orange Pi la lee y ya no vuelve a subir lo contado antes de esa hora (si se borra hoy, el día vuelve a partir de cero). La base local de la Orange Pi no se borra.
 
 Publicar cambios de la página o de las reglas:
 

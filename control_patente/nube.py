@@ -40,13 +40,31 @@ TIPOS = ("auto", "moto", "bus", "camion")
 AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="
 
 
-def totales_por_dia(db, desde="", dias=None):
+def cortes_locales(borrados):
+    """Marcas de borrado de la página web ({fecha: instante ISO en UTC}) → {fecha: hora local 'AAAA-MM-DDTHH:MM:SS'}.
+
+    Lo contado ese día antes de la marca ya no se sube (el administrador lo borró)."""
+    cortes = {}
+    for fecha, cuando in (borrados or {}).items():
+        try:
+            t = dt.datetime.fromisoformat(str(cuando).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        local = (t.astimezone() if t.tzinfo else t).replace(tzinfo=None)
+        cortes[fecha] = local.isoformat(timespec="seconds")
+    return cortes
+
+
+def totales_por_dia(db, desde="", dias=None, cortes=None):
     """{fecha: {tipo: {"entra", "sale"}, "total": {...}}} a partir de la tabla conteos."""
+    cortes = cortes or {}
     sql = ("SELECT substr(ts, 1, 10), clase, direccion, COUNT(*) FROM conteos WHERE ts >= ?"
            + (" AND substr(ts, 1, 10) IN (%s)" % ",".join("?" * len(dias)) if dias else "")
+           + " AND NOT (substr(ts, 1, 10) = ? AND ts < ?)" * len(cortes)
            + " GROUP BY 1, 2, 3")
+    args = (desde, *(dias or ()), *(x for par in cortes.items() for x in par))
     salida = {}
-    for fecha, clase, direccion, n in db.execute(sql, (desde, *(dias or ()))):
+    for fecha, clase, direccion, n in db.execute(sql, args):
         d = salida.setdefault(fecha, {t: {"entra": 0, "sale": 0} for t in (*TIPOS, "total")})
         sentido = "entra" if direccion == "ENTRA" else "sale"
         d.setdefault(clase if clase in TIPOS else "otro", {"entra": 0, "sale": 0})[sentido] += n
@@ -73,12 +91,18 @@ class Firebase:
         self.vence = time.time() + int(r.get("expiresIn", 3600)) - 300  # renovar 5 min antes
         log.info("Sesión iniciada en Firebase como %s", self.email)
 
-    def poner(self, ruta, valor):
+    def leer(self, ruta):
+        return self.poner(ruta, None, metodo="GET")
+
+    def poner(self, ruta, valor, metodo="PUT"):
         if not self.token or time.time() >= self.vence:
             self._entrar()
         url = f"{self.db_url}/{ruta}.json?auth={urllib.parse.quote(self.token)}"
         try:
-            return self._pedir("PUT", url, valor)
+            if metodo == "GET":
+                with urllib.request.urlopen(url, timeout=self.timeout) as r:
+                    return json.loads(r.read() or b"null")
+            return self._pedir(metodo, url, valor)
         except urllib.error.HTTPError as e:
             if e.code == 401:  # token vencido o revocado: entrar de nuevo una vez
                 self.token = None
@@ -88,7 +112,12 @@ class Firebase:
 def sincronizar(db, nube, equipo, desde, enviado, dias=None):
     """Sube los días cuyo total cambió respecto de `enviado` (que se actualiza). Devuelve cuántos subió."""
     n = 0
-    for fecha, datos in sorted(totales_por_dia(db, desde, dias).items()):
+    cortes = cortes_locales(nube.leer(f"borrados/{equipo}"))
+    totales = totales_por_dia(db, desde, dias, cortes)
+    for fecha in cortes:  # borrado sin conteos nuevos: no queda nada que subir ese día
+        if fecha not in totales:
+            enviado.pop(fecha, None)
+    for fecha, datos in sorted(totales.items()):
         if enviado.get(fecha) == datos:
             continue
         nube.poner(f"conteos/{equipo}/{fecha}",

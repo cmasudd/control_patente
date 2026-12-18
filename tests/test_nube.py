@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+import datetime as dt
 import sqlite3
 import unittest
 
@@ -6,8 +7,12 @@ from control_patente import nube
 
 
 class NubeFalsa:
-    def __init__(self):
+    def __init__(self, borrados=None):
         self.puestos = []
+        self.borrados = borrados or {}
+
+    def leer(self, ruta):
+        return self.borrados
 
     def poner(self, ruta, valor):
         self.puestos.append((ruta, valor))
@@ -45,6 +50,27 @@ class PruebaNube(unittest.TestCase):
         db.execute("INSERT INTO conteos (ts, direccion, clase) VALUES ('2026-12-18T10:00:00','SALE','bus')")
         self.assertEqual(nube.sincronizar(db, f, "camara1", "", enviado), 1)
         self.assertEqual(f.puestos[-1][1]["bus"], {"entra": 0, "sale": 1})
+
+    def test_borrado_desde_la_web(self):
+        db = base([("2026-12-18T09:00:00", "ENTRA", "auto"), ("2026-12-18T10:00:00", "ENTRA", "auto"),
+                   ("2026-12-17T09:00:00", "SALE", "bus")])
+        cortes = {"2026-12-18": "2026-12-18T09:30:00", "2026-12-17": "2026-12-18T00:00:00"}
+        t = nube.totales_por_dia(db, cortes=cortes)
+        self.assertEqual(list(t), ["2026-12-18"])  # el 17 quedó vacío: no se vuelve a subir
+        self.assertEqual(t["2026-12-18"]["total"], {"entra": 1, "sale": 0})  # solo lo posterior al borrado
+
+    def test_cortes_en_hora_local(self):
+        c = nube.cortes_locales({"2026-12-18": "2026-12-18T12:00:00.000Z", "x": "basura"})
+        esperado = dt.datetime(2026, 12, 18, 12, tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+        self.assertEqual(c, {"2026-12-18": esperado.isoformat(timespec="seconds")})
+
+    def test_sincronizar_respeta_borrado(self):
+        db = base([("2026-12-17T09:00:00", "ENTRA", "auto")])
+        f, enviado = NubeFalsa(), {}
+        nube.sincronizar(db, f, "camara1", "", enviado)
+        f.borrados = {"2026-12-17": "2026-12-18T00:00:00Z"}
+        self.assertEqual(nube.sincronizar(db, f, "camara1", "", enviado), 0)
+        self.assertNotIn("2026-12-17", enviado)
 
 
 if __name__ == "__main__":

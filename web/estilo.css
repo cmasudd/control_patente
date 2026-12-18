@@ -31,6 +31,7 @@ th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #26394a;white-spa
 th{color:#acbdcf;font-weight:500}
 tbody tr:hover{background:#132231}
 .fila{display:grid;grid-template-columns:2fr 1.4fr 1.4fr auto;gap:12px;align-items:end}
+#gestion{margin-top:26px}#gestion h2{margin-top:0}.botones{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
 .nota{color:#acbdcf;font-size:13px}
 td button{padding:6px 12px;font-size:14px}
 @media(max-width:680px){.tipos{grid-template-columns:1fr 1fr}.fila{grid-template-columns:1fr}.act{margin-left:0}}

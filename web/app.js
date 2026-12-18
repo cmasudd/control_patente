@@ -97,6 +97,7 @@ onAuthStateChanged(auth, async (u) => {
   perfil = datos || { activo: false };
   const admin = u.uid === SUPERADMIN || (perfil.rol === "admin" && perfil.activo);
   $("ir-admin").hidden = !admin;
+  $("gestion").hidden = !admin;
   if (!(u.uid === SUPERADMIN || perfil.activo)) return mostrar("v-sin-acceso");
   mostrar("v-datos");
   escucharConteos();
@@ -114,6 +115,9 @@ function escucharConteos() {
     const sel = $("camara"), actual = sel.value;
     sel.replaceChildren(...Object.keys(conteos).sort().map((c) => new Option(c, c)));
     if (actual && conteos[actual]) sel.value = actual;
+    const g = $("g-camara"), gActual = g.value;
+    g.replaceChildren(new Option("Todas las cámaras", "*"), ...Object.keys(conteos).sort().map((c) => new Option(c, c)));
+    g.value = gActual || $("camara").value || "*";
     dibujar();
   }, (e) => { $("actualizado").textContent = error(e); });
 }
@@ -214,5 +218,67 @@ $("f-nuevo").addEventListener("submit", async (ev) => {
     mensaje("n-msg", error(e));
   } finally {
     boton.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------- descargar y borrar (administradores)
+$("g-desde").value = $("g-hasta").value = hoy();
+
+function seleccion(todo = false) {
+  const cam = $("g-camara").value, desde = $("g-desde").value, hasta = $("g-hasta").value;
+  const filas = [];
+  for (const c of Object.keys(conteos).sort()) {
+    if (cam !== "*" && c !== cam) continue;
+    for (const fecha of Object.keys(conteos[c]).sort()) {
+      if (todo || ((!desde || fecha >= desde) && (!hasta || fecha <= hasta))) filas.push([c, fecha, conteos[c][fecha]]);
+    }
+  }
+  return filas;
+}
+
+function descargar(filas, nombre) {
+  if (!filas.length) return mensaje("g-msg", "No hay datos en ese rango.");
+  const cab = ["camara", "fecha"];
+  for (const [k] of [...TIPOS, ["total"]]) cab.push(`${k}_entran`, `${k}_salen`);
+  const lineas = [cab.join(";")];
+  for (const [c, fecha, d] of filas) {
+    const v = [c, fecha];
+    for (const [k] of [...TIPOS, ["total"]]) v.push(d[k]?.entra ?? 0, d[k]?.sale ?? 0);
+    lineas.push(v.join(";"));
+  }
+  // BOM para que Excel en español muestre bien el archivo
+  const blob = new Blob(["\ufeff" + lineas.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  mensaje("g-msg", `${filas.length} días descargados.`, true);
+}
+
+$("g-csv").addEventListener("click", () => {
+  const cam = $("g-camara").value === "*" ? "todas" : $("g-camara").value;
+  descargar(seleccion(), `conteo_${cam}_${$("g-desde").value || "inicio"}_a_${$("g-hasta").value || "hoy"}.csv`);
+});
+$("g-todo").addEventListener("click", () => {
+  const cam = $("g-camara").value === "*" ? "todas" : $("g-camara").value;
+  descargar(seleccion(true), `conteo_${cam}_historico_${hoy()}.csv`);
+});
+$("g-borrar").addEventListener("click", async () => {
+  const filas = seleccion();
+  if (!filas.length) return mensaje("g-msg", "No hay datos en ese rango.");
+  const cams = [...new Set(filas.map((f) => f[0]))].join(", ");
+  if (!confirm(`¿Borrar ${filas.length} día(s) de ${cams} (${$("g-desde").value} a ${$("g-hasta").value})?\n\n` +
+               "Sugerencia: descarga primero el CSV. Esto no se puede deshacer en la página.")) return;
+  const ahora = new Date().toISOString(), cambios = {};
+  for (const [c, fecha] of filas) {
+    cambios[`conteos/${c}/${fecha}`] = null;
+    cambios[`borrados/${c}/${fecha}`] = ahora; // la Orange Pi no vuelve a subir lo anterior a este instante
+  }
+  try {
+    await update(ref(db), cambios);
+    mensaje("g-msg", `${filas.length} día(s) borrados.`, true);
+  } catch (e) {
+    mensaje("g-msg", error(e));
   }
 });

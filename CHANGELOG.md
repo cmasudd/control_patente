@@ -3,6 +3,7 @@
 ## [Sin publicar]
 
 ### Añadido
+- Página web: los administradores descargan en CSV un rango de días o todo el histórico, y borran rangos de días; `nube.py` respeta esas marcas de borrado y no vuelve a subir lo borrado.
 - Página web en Firebase Hosting (`web/`, https://vehiculo-ai.web.app) con inicio de sesión, administración de usuarios (lector/administrador) y totales por cámara y día; reglas de acceso en `database.rules.json`. Todo dentro del plan Spark.
 - `control_patente/nube.py` y el servicio `nube-conteo`: suben a Firebase Realtime Database los totales diarios por tipo de vehículo (sin patentes ni video), con reglas de acceso en `docs/firebase/reglas.json`.
 - Conteo separado por tipo de vehículo (auto, moto, bus, camión) en el marcador de la pantalla, los paneles web privado y público, el resumen remoto (`estado`), el log, las métricas y `exportar --resumen`.

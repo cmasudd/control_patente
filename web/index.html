@@ -48,6 +48,24 @@
     <tbody id="historial"></tbody>
   </table></div>
   <p class="nota">Cada celda: entran / salen. La Orange Pi sube los totales cada minuto.</p>
+
+  <div id="gestion" class="tarjeta" hidden>
+    <h2>Descargar y borrar</h2>
+    <div class="fila">
+      <label>Cámara<select id="g-camara"></select></label>
+      <label>Desde<input type="date" id="g-desde"></label>
+      <label>Hasta<input type="date" id="g-hasta"></label>
+      <span></span>
+    </div>
+    <div class="botones">
+      <button id="g-csv">Descargar CSV del rango</button>
+      <button id="g-todo" class="sec">Descargar todo el histórico</button>
+      <button id="g-borrar" class="peligro">Borrar el rango</button>
+    </div>
+    <p class="msg" id="g-msg" role="status"></p>
+    <p class="nota">El CSV usa ';' y abre directo en Excel. Borrar quita esos días de esta página;
+      si borras el día de hoy, el conteo vuelve a partir de cero. La Orange Pi conserva todo en su base local.</p>
+  </div>
 </section>
 
 <section id="v-admin" hidden>
