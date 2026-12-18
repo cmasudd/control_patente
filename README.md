@@ -252,6 +252,20 @@ systemctl --user daemon-reload && systemctl --user enable --now nube-conteo     
 
 Los datos se ven en la consola de Firebase, en **Realtime Database → Datos → conteos**.
 
+### Página web con usuarios (Firebase Hosting, plan Spark)
+
+**https://vehiculo-ai.web.app** muestra los totales de cada cámara por día (autos, motos, buses y camiones que entran y salen) y una tabla de los últimos 31 días. Requiere iniciar sesión. El código está en `web/` y no usa Cloud Functions, así que funciona en el plan gratuito Spark.
+
+- **Roles:** *lector* ve los datos; *administrador* además agrega usuarios, cambia roles, activa o desactiva cuentas y envía correos de cambio de contraseña. La cuenta principal (UID en `database.rules.json`) siempre es administradora.
+- **Permisos:** los aplican las reglas de `database.rules.json`, no la página. Sin sesión no se lee nada; una cuenta desactivada pierde el acceso al instante; solo la Orange Pi escribe en `conteos/`.
+- Desactivar no borra la cuenta de Authentication: para eso, eliminarla en la consola de Firebase.
+
+Publicar cambios de la página o de las reglas:
+
+```bash
+~/.local/bin/firebase deploy --only hosting,database
+```
+
 ### Transmisión por Remote.It
 
 El servicio de usuario `scripts/systemd/panel-remoto.service` escucha en

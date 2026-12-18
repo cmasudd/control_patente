@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteo vehicular</title>
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div><small>CONTEO VEHICULAR</small><h1>Totales por cámara</h1></div>
+  <div id="sesion" hidden><span id="quien"></span>
+    <button id="ir-admin" class="sec" hidden>Usuarios</button>
+    <button id="salir" class="sec">Salir</button></div>
+</header>
+
+<section id="v-login" hidden>
+  <form id="f-login" class="tarjeta angosta">
+    <h2>Iniciar sesión</h2>
+    <label>Correo<input type="email" id="l-email" autocomplete="username" required></label>
+    <label>Contraseña<input type="password" id="l-clave" autocomplete="current-password" required></label>
+    <button type="submit">Entrar</button>
+    <button type="button" id="olvide" class="enlace">Olvidé mi contraseña</button>
+    <p class="msg" id="l-msg" role="alert"></p>
+  </form>
+</section>
+
+<section id="v-sin-acceso" hidden>
+  <div class="tarjeta angosta"><h2>Sin acceso</h2>
+    <p>Tu cuenta existe pero no está activada. Pide a un administrador que la active.</p></div>
+</section>
+
+<section id="v-datos" hidden>
+  <div class="filtros">
+    <label>Cámara<select id="camara"></select></label>
+    <label>Día<input type="date" id="dia"></label>
+    <span class="act" id="actualizado"></span>
+  </div>
+  <div class="totales">
+    <article><span>↘ Entran</span><b id="t-entra" class="e">—</b></article>
+    <article><span>↗ Salen</span><b id="t-sale" class="s">—</b></article>
+  </div>
+  <div class="tipos" id="tipos"></div>
+  <h2>Últimos días</h2>
+  <div class="tabla"><table>
+    <thead><tr><th>Día</th><th>Autos</th><th>Motos</th><th>Buses</th><th>Camiones</th><th>Total</th></tr></thead>
+    <tbody id="historial"></tbody>
+  </table></div>
+  <p class="nota">Cada celda: entran / salen. La Orange Pi sube los totales cada minuto.</p>
+</section>
+
+<section id="v-admin" hidden>
+  <button id="volver" class="sec">← Volver a los datos</button>
+  <form id="f-nuevo" class="tarjeta">
+    <h2>Agregar usuario</h2>
+    <div class="fila">
+      <label>Correo<input type="email" id="n-email" required></label>
+      <label>Contraseña inicial<input type="text" id="n-clave" minlength="8" required autocomplete="off"></label>
+      <label>Rol<select id="n-rol"><option value="lector">Lector (ve los datos)</option><option value="admin">Administrador</option></select></label>
+      <button type="submit">Crear</button>
+    </div>
+    <p class="msg" id="n-msg" role="status"></p>
+  </form>
+  <div class="tabla"><table>
+    <thead><tr><th>Correo</th><th>Rol</th><th>Activo</th><th></th></tr></thead>
+    <tbody id="usuarios"></tbody>
+  </table></div>
+  <p class="nota">Desactivar quita el acceso a los datos de inmediato. La cuenta sigue existiendo en
+    Firebase Authentication; para borrarla del todo, elimínala en la consola de Firebase.</p>
+</section>
+</body>
+</html>

@@ -1,0 +1,36 @@
+*{box-sizing:border-box}
+body{margin:auto;padding:4vh 5vw;max-width:1060px;background:#0b131d;color:#f3f7fb;font:16px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em;margin:6px 0}
+h2{font-size:20px;margin:26px 0 12px}
+small{font-size:13px;color:#acbdcf;letter-spacing:.08em}
+#sesion{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#acbdcf;font-size:14px}
+.tarjeta,article{background:#132231;border:1px solid #26394a;border-radius:16px;padding:20px}
+.angosta{max-width:380px;margin:8vh auto;display:grid;gap:14px}
+.angosta h2{margin:0}
+label{display:grid;gap:6px;font-size:14px;color:#acbdcf}
+input,select{font:inherit;color:#f3f7fb;background:#0b131d;border:1px solid #33495d;border-radius:10px;padding:9px 11px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:9px 16px;background:#3aa37f;color:#06140f;font-weight:600}
+button.sec{background:#203243;color:#f3f7fb;font-weight:500}
+button.peligro{background:#4a2424;color:#ffc9c9}
+button.enlace{background:none;color:#93c4ff;padding:0;font-weight:400;justify-self:start}
+button:disabled{opacity:.5;cursor:default}
+.msg{margin:0;min-height:1.2em;font-size:14px;color:#ffbd81}
+.msg.ok{color:#60e7bb}
+.filtros{display:flex;gap:14px;align-items:end;flex-wrap:wrap}
+.act{color:#acbdcf;font-size:14px;margin-left:auto}
+.totales{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0 14px}
+.totales b{display:block;font-size:clamp(34px,6vw,56px);letter-spacing:-.04em}
+.tipos{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tipos article{padding:14px 16px}
+.tipos p{margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap;font-size:clamp(20px,3vw,28px);font-weight:700}
+.e{color:#60e7bb}.s{color:#ffbd81}
+.tabla{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #26394a;white-space:nowrap}
+th{color:#acbdcf;font-weight:500}
+tbody tr:hover{background:#132231}
+.fila{display:grid;grid-template-columns:2fr 1.4fr 1.4fr auto;gap:12px;align-items:end}
+.nota{color:#acbdcf;font-size:13px}
+td button{padding:6px 12px;font-size:14px}
+@media(max-width:680px){.tipos{grid-template-columns:1fr 1fr}.fila{grid-template-columns:1fr}.act{margin-left:0}}

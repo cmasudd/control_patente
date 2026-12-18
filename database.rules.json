@@ -3,12 +3,25 @@
     ".read": false,
     ".write": false,
     "conteos": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.uid === 'vpe22RTEHpOX5qw6h4CTCSfpByE3' || root.child('usuarios').child(auth.uid).child('activo').val() === true)",
       "$equipo": {
         ".write": "auth != null && auth.uid === 'vpe22RTEHpOX5qw6h4CTCSfpByE3'",
         "$fecha": {
           ".validate": "$fecha.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.hasChildren(['total', 'actualizado'])"
         }
+      }
+    },
+    "usuarios": {
+      ".read": "auth != null && (auth.uid === 'vpe22RTEHpOX5qw6h4CTCSfpByE3' || (root.child('usuarios').child(auth.uid).child('rol').val() === 'admin' && root.child('usuarios').child(auth.uid).child('activo').val() === true))",
+      ".write": "auth != null && (auth.uid === 'vpe22RTEHpOX5qw6h4CTCSfpByE3' || (root.child('usuarios').child(auth.uid).child('rol').val() === 'admin' && root.child('usuarios').child(auth.uid).child('activo').val() === true))",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['email', 'rol', 'activo']) && ($uid !== 'vpe22RTEHpOX5qw6h4CTCSfpByE3' || (newData.child('rol').val() === 'admin' && newData.child('activo').val() === true))",
+        "email": { ".validate": "newData.isString() && newData.val().length < 200" },
+        "rol": { ".validate": "newData.val() === 'admin' || newData.val() === 'lector'" },
+        "activo": { ".validate": "newData.isBoolean()" },
+        "creado": { ".validate": "newData.isString()" },
+        "$otro": { ".validate": false }
       }
     }
   }
