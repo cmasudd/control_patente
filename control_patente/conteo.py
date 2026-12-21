@@ -40,6 +40,7 @@ from .estado import CARPETA as CARPETA_ESTADO, EscritorEstado
 from .exportar import csv_del_dia
 from .vehiculos import CLASES_VEHICULO, DetectorVehiculos
 from .linea import EstadoCruce, LineaConteo
+from .sistema import resumen_sistema
 from .video import Camara, tecla_ventana
 
 log = logging.getLogger("conteo")
@@ -433,6 +434,8 @@ def main():
     t_fps, n_fps, fps = time.time(), 0, 0.0
 
     proximo_mapa = 0.0
+    ruta_disco = a.capturas or pathlib.Path(a.db).parent
+    proxima_lectura = 0.0
 
     def atender():
         if a.headless:
@@ -530,7 +533,17 @@ def main():
                     if len(pts) > 1:
                         cv2.polylines(vis, [pts], False, color, 2)
                 me, ms = marcador["ENTRA"], marcador["SALE"]
-                cv2.rectangle(vis, (0, 0), (430, 130 + 24 * ((len(marcador["clases"]) + 1) // 2)), (0, 0, 0), -1)
+                ahora = time.monotonic()
+                if ahora >= proxima_lectura:
+                    sistema = resumen_sistema(ruta_disco)
+                    proxima_lectura = ahora + 5
+                alto = 130 + 24 * ((len(marcador["clases"]) + 1) // 2)
+                cv2.rectangle(vis, (0, 0), (430, alto + 30), (0, 0, 0), -1)
+                fuente_texto = cv2.FONT_HERSHEY_SIMPLEX
+                ancho_texto = cv2.getTextSize(sistema, fuente_texto, 1, 1)[0][0]
+                escala = min(0.62, (min(w, 430) - 20) / ancho_texto)
+                cv2.putText(vis, sistema, (10, alto + 20), fuente_texto, escala,
+                            (255, 225, 90), 1, cv2.LINE_AA)
                 cv2.putText(vis, f"ENTRAN: {me}", (10, 35), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
                 cv2.putText(vis, f"SALEN:  {ms}", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 140, 255), 2)
                 cv2.putText(vis, f"balance {me - ms:+d}   {fps:.1f} FPS", (10, 98),

@@ -8,19 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .sistema import temperatura
+
 DIR = Path(os.environ.get("PANEL_DIR", "/dev/shm/control_patente"))
 HTML = Path(__file__).with_suffix(".html")
-
-
-def temperatura():
-    valores = []
-    for zona in Path("/sys/class/thermal").glob("thermal_zone*"):
-        try:
-            if (zona / "type").read_text().startswith("cpu"):
-                valores.append(int((zona / "temp").read_text()) / 1000)
-        except (OSError, ValueError):
-            continue
-    return round(max(valores), 1) if valores else None
 
 
 def resumen():
